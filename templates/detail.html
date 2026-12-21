@@ -21,7 +21,7 @@
       <div class="detail-image-box">
         {% if listing['image_filename'] %}
           <img
-            src="{{ url_for('static', filename='uploads/' ~ listing['image_filename']) }}"
+            src="{{ url_for('uploaded_file', filename=listing['image_filename']) }}"
             alt="Photo of {{ listing['crop_name'] }}"
             class="detail-image"
           >

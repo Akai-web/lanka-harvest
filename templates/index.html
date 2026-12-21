@@ -39,7 +39,7 @@
           <!-- Fall back to the crop name for older listings without a photo. -->
           {% if listing['image_filename'] %}
             <img
-              src="{{ url_for('static', filename='uploads/' ~ listing['image_filename']) }}"
+              src="{{ url_for('uploaded_file', filename=listing['image_filename']) }}"
               alt="Photo of {{ listing['crop_name'] }}"
               class="crop-image"
             >

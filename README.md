@@ -70,11 +70,10 @@ The ignore rules keep the virtual environment, Python caches, local database,
 routes requests to it. Set `SECRET_KEY` in Vercel's project environment
 variables to a fresh, private value before deployment. Do not commit `.env`.
 
-**Important:** Vercel's function filesystem is ephemeral, and only temporary
-storage is writable. The app currently writes SQLite to `lanka_harvest.db` and
-uploads to `static/uploads/`, so Vercel redeploys/cold starts can lose data and
-images, and write operations may fail where the deployed filesystem is
-read-only. Vercel is not a persistent deployment for this SQLite-and-local-
-uploads MVP. A hosted production version needs persistent database and file
-storage. Hosting may also conflict with competition rules; verify them before
-deploying and keep the app local if the rules require it.
+**Important:** On Vercel, SQLite and uploaded images use temporary storage so
+the app can write in the serverless environment. Vercel's function filesystem
+is ephemeral: data and images can disappear across cold starts, redeploys, or
+different function instances. This is not persistent production storage. A
+hosted production version needs a persistent database and file storage.
+Hosting may also conflict with competition rules; verify them before deploying
+and keep the app local if the rules require it.

@@ -1,9 +1,14 @@
 # SQLite schema and migration helpers for harvest listings and buyer inquiries.
-from pathlib import Path
+import os
 import sqlite3
+import tempfile
+from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "lanka_harvest.db"
+if os.environ.get("VERCEL") == "1":
+    DB_PATH = Path(tempfile.gettempdir()) / "lanka_harvest.db"
+else:
+    DB_PATH = BASE_DIR / "lanka_harvest.db"
 
 
 def get_connection():

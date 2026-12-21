@@ -82,7 +82,7 @@
         <div class="field-group">
           <span class="field-label">Current harvest image</span>
           <img
-            src="{{ url_for('static', filename='uploads/' ~ listing['image_filename']) }}"
+            src="{{ url_for('uploaded_file', filename=listing['image_filename']) }}"
             alt="Current photo of {{ listing['crop_name'] }}"
             class="harvest-image-preview"
           >

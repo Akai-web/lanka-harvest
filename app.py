@@ -1,16 +1,27 @@
 import os
 import sqlite3
+import tempfile
 from uuid import uuid4
 from pathlib import Path
 
-from flask import Flask, g, render_template, request, redirect, url_for
+from flask import (
+    Flask,
+    g,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    url_for,
+)
 
-from database import init_db
+from database import DB_PATH, init_db
 
 # Resolve the database path relative to this application.
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "lanka_harvest.db"
-UPLOAD_FOLDER = BASE_DIR / "static" / "uploads"
+if os.environ.get("VERCEL") == "1":
+    UPLOAD_FOLDER = Path(tempfile.gettempdir()) / "lankaharvest-uploads"
+else:
+    UPLOAD_FOLDER = BASE_DIR / "static" / "uploads"
 
 # Configure the Flask application and its session secret.
 app = Flask(__name__)
@@ -38,6 +49,11 @@ def close_db(error=None):
     db = g.pop("db", None)
     if db is not None:
         db.close()
+
+
+@app.route("/uploads/<path:filename>")
+def uploaded_file(filename):
+    return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
 
 
 # Validate the extension and file signature so renamed non-images are rejected.
