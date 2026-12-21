@@ -218,6 +218,56 @@ body {
     cursor: not-allowed;
 }
 
+.listing-management {
+    margin-top: auto;
+}
+
+.listing-management-toggle {
+    display: block;
+    list-style: none;
+    text-align: center;
+    padding: 9px 14px;
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    color: #64748B;
+    background-color: #F1F5F9;
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.listing-management-toggle::-webkit-details-marker {
+    display: none;
+}
+
+.listing-management-toggle::after {
+    content: " +";
+}
+
+.listing-management[open] .listing-management-toggle::after {
+    content: " -";
+}
+
+.listing-management-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.listing-management-actions > * {
+    flex: 1;
+}
+
+.listing-management-actions form {
+    margin: 0;
+}
+
+.listing-management-actions .btn-secondary,
+.listing-management-actions .btn-danger {
+    display: block;
+    width: 100%;
+}
+
 .btn-secondary {
     border: 1px solid var(--border-light);
     color: var(--text-dark);

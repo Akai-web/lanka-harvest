@@ -69,7 +69,17 @@
               View &amp; Inquire
             </a>
           {% else %}
-            <span class="btn-disabled" aria-disabled="true">Sold Out</span>
+            <details class="listing-management">
+              <summary class="listing-management-toggle">Sold Out</summary>
+              <div class="listing-management-actions">
+                <a href="{{ url_for('edit_listing', listing_id=listing['id']) }}" class="btn-secondary">
+                  Edit
+                </a>
+                <form method="post" action="{{ url_for('delete_listing', listing_id=listing['id']) }}">
+                  <button type="submit" class="btn-danger">Delete</button>
+                </form>
+              </div>
+            </details>
           {% endif %}
         </div>
       </article>
