@@ -1,0 +1,415 @@
+
+/* ===== Theme tokens ===== */
+:root {
+    --green-primary: #1B5E20;
+    --amber-accent: #D97706;
+    --bg-page: #F8FAFC;
+    --bg-surface: #FFFFFF;
+    --border-light: #E2E8F0;
+    --text-dark: #1E293B;
+    --text-muted: #475569;
+}
+
+/* ===== Global resets and base styles ===== */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--bg-page);
+    color: var(--text-dark);
+}
+
+/* ===== Shared page layout ===== */
+.container {
+    width: 100%;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 16px;
+}
+
+.main-content {
+    padding-top: 24px;
+    padding-bottom: 40px;
+}
+
+/* ===== Navigation ===== */
+.navbar {
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-light);
+}
+
+.navbar-inner {
+    min-height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+/* ===== Shared button styles ===== */
+.btn-primary {
+    display: inline-block;
+    background-color: var(--green-primary);
+    color: var(--bg-surface);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.875rem;
+    padding: 8px 14px;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+}
+
+.page-title,
+.form-title {
+    margin-top: 0;
+    margin-bottom: 20px;
+    font-size: 1.5rem;
+    color: var(--text-dark);
+}
+
+/* ===== Feedback alerts ===== */
+.alert-error {
+    background-color: #FEF2F2;  
+    border: 1px solid #FECACA;  
+    color: #991B1B;
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin-bottom: 20px;
+}
+
+.alert-error ul {
+    margin: 0;
+    padding-left: 18px;
+}
+
+/* ===== Marketplace filters ===== */
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 24px;
+}
+
+.input-control {
+    padding: 9px 12px;
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    background-color: var(--bg-surface);
+    color: var(--text-dark);
+    font-size: 0.9rem;
+}
+
+.filter-bar .input-control {
+    flex: 1 1 180px;
+}
+
+/* ===== Harvest card grid ===== */
+.cards-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+}
+
+.crop-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.crop-image-box {
+    height: 150px;
+    background-color: #F1F5F9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+}
+
+/* Crop uploaded photos to a consistent frame without stretching them. */
+.crop-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 6px;
+}
+
+.crop-placeholder-label {
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.crop-card-body {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+.crop-title {
+    margin: 0 0 10px;
+    font-size: 1.15rem;
+}
+
+.crop-meta {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 16px;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+/* ===== Listing status colors ===== */
+.status-available {
+    color: var(--green-primary);
+    font-weight: 600;
+}
+
+.status-pending {
+    color: var(--amber-accent);
+    font-weight: 600;
+}
+
+.status-soldout {
+    color: #DC2626;
+    font-weight: 600;
+}
+
+/* ===== Button variants ===== */
+.btn-outline,
+.btn-disabled,
+.btn-secondary,
+.btn-danger,
+.btn-amber {
+    display: inline-block;
+    text-align: center;
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 600;
+    padding: 9px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+/* Outline action: shown for available listings. */
+.btn-outline {
+    margin-top: auto;
+    border: 1px solid var(--green-primary);
+    color: var(--green-primary);
+    background-color: var(--bg-surface);
+}
+
+/* Disabled action: shown for sold-out listings. */
+.btn-disabled {
+    margin-top: auto;
+    border: 1px solid var(--border-light);
+    color: #94A3B8;
+    background-color: #F1F5F9;
+    cursor: not-allowed;
+}
+
+.btn-secondary {
+    border: 1px solid var(--border-light);
+    color: var(--text-dark);
+    background-color: var(--bg-surface);
+}
+
+.btn-danger {
+    border: 1px solid #FCA5A5;
+    color: #B91C1C;
+    background-color: #FEF2F2;
+}
+
+.btn-amber {
+    border: none;
+    color: var(--bg-surface);
+    background-color: var(--amber-accent);
+}
+
+.btn-full {
+    width: 100%;
+}
+
+/* ===== Add/edit and inquiry forms ===== */
+.form-wrapper {
+    max-width: 540px;
+    margin: 0 auto;
+}
+
+.harvest-form,
+.inquiry-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* Shared label and input layout. */
+.field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.field-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #334155;
+}
+
+.form-row-two {
+    display: flex;
+    gap: 16px;
+}
+
+.form-row-two .field-group {
+    flex: 1;
+}
+
+.textarea-control {
+    resize: vertical;
+    min-height: 76px;
+}
+
+/* Form and detail action groups. */
+.form-actions,
+.detail-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.inline-form {
+    display: inline;
+}
+
+/* ===== Listing detail layout ===== */
+.detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 24px;
+    align-items: start;
+}
+
+/* Keep the detail view's image or text fallback in the same fixed frame. */
+.detail-image-box {
+    height: 200px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #F1F5F9;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.detail-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    padding: 20px;
+}
+
+.card-heading {
+    margin: 0 0 14px;
+    font-size: 1.05rem;
+}
+
+.detail-list,
+.inquiry-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.inquiry-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.detail-right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+/* Muted supporting text. */
+.muted-text {
+    color: var(--text-muted);
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+.harvest-image-preview {
+    display: block;
+    width: 100%;
+    max-width: 320px;
+    height: 180px;
+    object-fit: cover;
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+}
+
+.brand-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+}
+
+.brand-logo {
+    width: 40px;
+    height: 40px;
+    object-fit: contain;
+    display: block;
+}
+
+.brand-name {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--green-primary);
+}
+
+/* ===== Compact and mobile layouts ===== */
+@media (max-width: 768px) {
+    .brand-name {
+        font-size: 1.1rem;
+    }
+
+    .btn-primary {
+        padding: 7px 12px;
+        font-size: 0.8rem;
+    }
+
+    .cards-grid,
+    .detail-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .form-row-two {
+        flex-direction: column;
+        gap: 14px;
+    }
+}

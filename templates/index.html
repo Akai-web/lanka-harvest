@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block title %}LankaHarvest — Marketplace{% endblock %}
+
+{% block content %}
+  <!-- Marketplace page heading -->
+  <h1 class="page-title">LankaHarvest — Sri Lankan Local Crop Price &amp; Buyer Board</h1>
+
+  <!-- Search and listing filters -->
+  <form method="get" action="{{ url_for('index') }}" class="filter-bar">
+    <input
+      type="text"
+      name="q"
+      value="{{ q or '' }}"
+      placeholder="Search crops..."
+      class="input-control"
+    >
+
+    <select name="district" class="input-control">
+      <option value="">District (All Districts)</option>
+      {% for d in ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"] %}
+        <option value="{{ d }}" {% if district == d %}selected{% endif %}>{{ d }}</option>
+      {% endfor %}
+    </select>
+
+    <select name="sort" class="input-control">
+      <option value="newest" {% if sort == "newest" %}selected{% endif %}>Sort by: Newest</option>
+      <option value="price_asc" {% if sort == "price_asc" %}selected{% endif %}>Price: Low to High</option>
+      <option value="price_desc" {% if sort == "price_desc" %}selected{% endif %}>Price: High to Low</option>
+    </select>
+
+    <button type="submit" class="btn-primary">Filter</button>
+  </form>
+  <!-- Crop listings grid -->
+  <div class="cards-grid">
+    {% for listing in listings %}
+      <article class="crop-card">
+        <div class="crop-image-box">
+          <!-- Fall back to the crop name for older listings without a photo. -->
+          {% if listing['image_filename'] %}
+            <img
+              src="{{ url_for('static', filename='uploads/' ~ listing['image_filename']) }}"
+              alt="Photo of {{ listing['crop_name'] }}"
+              class="crop-image"
+            >
+          {% else %}
+            <span class="crop-placeholder-label">{{ listing['crop_name'] }}</span>
+          {% endif %}
+        </div>
+        <div class="crop-card-body">
+          <h2 class="crop-title">{{ listing['crop_name'] }}</h2>
+          <ul class="crop-meta">
+            <li>{{ listing['district'] }}</li>
+            <li>{{ listing['quantity_kg'] }} kg</li>
+            <li>Rs.{{ listing['price_per_kg'] }}/kg</li>
+            <li>Farmer: {{ listing['farmer_name'] }}</li>
+            <li>
+              Status:
+              {% if listing['status'] == 'Available' %}
+                <strong class="status-available">{{ listing['status'] }}</strong>
+              {% else %}
+                <strong class="status-soldout">{{ listing['status'] }}</strong>
+              {% endif %}
+            </li>
+          </ul>
+
+          {% if listing['status'] == 'Available' %}
+            <a href="{{ url_for('listing_detail', listing_id=listing['id']) }}" class="btn-outline">
+              View &amp; Inquire
+            </a>
+          {% else %}
+            <span class="btn-disabled" aria-disabled="true">Sold Out</span>
+          {% endif %}
+        </div>
+      </article>
+    {% else %}
+      <p>No harvest listings found matching your filter.</p>
+    {% endfor %}
+  </div>
+{% endblock %}

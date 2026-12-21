@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+  <!-- Page metadata and shared stylesheet -->
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/lankaharvest-logo.png') }}">
+    <title>{% block title %}LankaHarvest{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  </head>
+  <body>
+    <!-- Shared navigation and primary action -->
+    <header class="navbar">
+      <div class="container navbar-inner">
+        <a href="{{ url_for('index') }}" class="brand-link">
+          <!-- Shared brand mark and label. -->
+          <img
+            src="{{ url_for('static', filename='images/lankaharvest-logo.png') }}"
+            alt="LankaHarvest logo"
+            class="brand-logo"
+          >
+          <span class="brand-name">LankaHarvest</span>
+        </a>
+        <a href="{{ url_for('new_listing') }}" class="btn-primary">+ Post Harvest</a>
+      </div>
+    </header>
+    <!-- Page-specific content -->
+    <main class="container main-content">
+      {% block content %}{% endblock %}
+    </main>
+  </body>
+</html>

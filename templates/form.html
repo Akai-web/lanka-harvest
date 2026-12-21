@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+
+{% block title %}
+  {% if listing %}Edit Harvest Batch — LankaHarvest{% else %}Post a New Harvest Batch — LankaHarvest{% endif %}
+{% endblock %}
+
+{% block content %}
+  <!-- Add/edit harvest form -->
+  <section class="form-wrapper">
+    <!-- Form heading and mode-specific title -->
+    <h1 class="form-title">
+      {% if listing %}Edit Harvest Batch{% else %}Post a New Harvest Batch{% endif %}
+    </h1>
+
+    <!-- Validation error summary -->
+    {% if errors %}
+      <div class="alert-error" role="alert">
+        <ul>
+          {% for err in errors %}
+             <li>{{ err }}</li>
+          {% endfor %}   
+        </ul>
+      </div>
+    {% endif %}
+
+    <!-- Harvest listing details -->
+    <form method="post" enctype="multipart/form-data" class="harvest-form">
+      <!-- Farmer contact details -->
+      <div class="field-group">
+        <label for="farmer_name" class="field_label">Farmer Full Name</label>
+        <input 
+        id="farmer_name"
+        name="farmer_name"
+        type="text"
+        class="input-control"
+        placeholder="e.g., Sunil Perera"
+        value="{{ form_data.get('farmer_name', '') }}"
+        required
+        >
+      </div>
+
+      <!-- Crop and district details -->
+      <div class="field-group">
+        <label for="contact_phone" class="field_label">Contact Phone Number</label>
+        <input 
+        id="contact_phone"
+        name="contact_phone"
+        type="text"
+        class="input-control"
+        placeholder="e.g., 077 123 4567"
+        value="{{ form_data.get('contact_phone', '') }}"
+        required
+        >
+      </div>
+
+      <div class="field-group">
+        <label for="crop_name" class="field_label">Crop / Produce Name</label>
+        <input 
+        id="crop_name"
+        name="crop_name"
+        type="text"
+        class="input-control"
+        placeholder="e.g., Red Onions, Carrots"
+        value="{{ form_data.get('crop_name', '') }}"
+        required
+        >
+      </div>
+
+      <div class="field-group">
+        <label for="district" class="field-label">Select District</label>
+        <select id="district" name="district" class="input-control" required>
+         <option value="">Choose a district</option>
+          {% for d in ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"] %}
+            <option value="{{ d }}" {% if form_data.get('district') == d %}selected{% endif %}>{{ d }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Keep the existing photo visible while editing a listing. -->
+      {% if listing and listing['image_filename'] %}
+        <!-- Let farmers upload a supported image or leave the field empty. -->
+        <div class="field-group">
+          <span class="field-label">Current harvest image</span>
+          <img
+            src="{{ url_for('static', filename='uploads/' ~ listing['image_filename']) }}"
+            alt="Current photo of {{ listing['crop_name'] }}"
+            class="harvest-image-preview"
+          >
+        </div>
+      {% endif %}
+
+      <div class="field-group">
+        <label for="image" class="field-label">
+          {% if listing %}Replace harvest image{% else %}Harvest image (optional){% endif %}
+        </label>
+        <input
+          id="image"
+          name="image"
+          type="file"
+          accept=".jpg,.jpeg,.png,.gif,.webp"
+          class="input-control"
+        >
+        <p class="muted-text">PNG, JPG, GIF, or WEBP; maximum 5 MB.</p>
+      </div>
+
+      <!-- Quantity and pricing -->
+      <div class="form-row-two">
+        <div class="field-group">
+          <label for="quantity_kg" class="field-label">Quantity Available (kg)</label>
+          <input 
+           id="quantity_kg"
+           name="quantity_kg"
+           type="number"
+           step="any"
+           min="0.1"
+           class="input-control"
+           placeholder="e.g., 500"
+           value="{{ form_data.get('quantity_kg', '') }}"
+           required
+          >
+        </div>
+
+        <div class="field-group">
+          <label for="price_per_kg" class="field-label">Price per kg (LKR)</label>
+          <input 
+           id="price_per_kg"
+           name="price_per_kg"
+           type="number"
+           step="any"
+           min="0.1"
+           class="input-control"
+           placeholder="e.g., 250"
+           value="{{ form_data.get('price_per_kg', '') }}"
+           required
+          >
+        </div>
+      </div>
+      
+      <!-- Listing status shown when editing -->
+      <!-- Listing status can be changed when editing an existing listing. -->
+      {% if listing %}
+        <div class="field-group">
+          <label for="status" class="field-label">Listing Status</label>
+          <select name="status" id="status" class="input-control">
+            <option value="Available" {% if form_data.get('status') == 'Available' %}selected{% endif %}>Available</option>
+            <option value="Sold Out" {% if form_data.get('status') == 'SoldOut' %}selected{% endif %}>Sold Out</option>
+          </select>
+        </div>
+      {% endif %}  
+
+      <!-- Pickup or delivery notes -->
+      <div class="field-group">
+        <label for="notes" class="field-label">Additional Notes / Pickup Details</label>
+        <textarea 
+        id="notes"
+        name="notes" 
+        rows="3"
+        class="input-control textarea-control"
+        placeholder="Add pickup or delivery details..."
+        >{{ form_data.get('notes', '') }}</textarea>
+      </div>
+
+      <!-- Form submission actions -->
+      <div class="form-actions">
+        <button type="submit" class="btn-primary">
+          {% if listing %}Save Changes{% else %}Publish Harvest Listing{% endif %}
+        </button>
+        <a href="{{ url_for('index') }}" class="btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

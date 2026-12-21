@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}Harvest Details: {{ listing['crop_name'] }} - {{ listing['district'] }} — LankaHarvest{% endblock %}
+
+{% block content %}
+  <h1 class="page-title">Harvest Details: {{ listing['crop_name'] }} - {{ listing['district'] }}</h1>
+
+  {% if inquiry_errors %}
+    <div class="alert-error" role="alert">
+      <ul>
+        {% for err in inquiry_errors %}
+          <li>{{ err }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <div class="detail-grid">
+    <section class="card detail-card">
+      <!-- Show the uploaded photo, or a text placeholder for older listings. -->
+      <div class="detail-image-box">
+        {% if listing['image_filename'] %}
+          <img
+            src="{{ url_for('static', filename='uploads/' ~ listing['image_filename']) }}"
+            alt="Photo of {{ listing['crop_name'] }}"
+            class="detail-image"
+          >
+        {% else %}
+          <span class="crop-placeholder-label">{{ listing['crop_name'] }}</span>
+        {% endif %}
+      </div>
+      <!-- Listing facts and management actions. -->
+      <ul class="detail-list">
+        <li><strong>Crop:</strong> {{ listing['crop_name'] }}</li>
+        <li><strong>District:</strong> {{ listing['district'] }}</li>
+        <li><strong>Quantity:</strong> {{ listing['quantity_kg'] }} kg</li>
+        <li><strong>Price:</strong> Rs. {{ listing['price_per_kg'] }}/kg</li>
+        <li><strong>Harvest Date:</strong> {{ listing['created_at'] }}</li>
+        <li><strong>Farmer:</strong> {{ listing['farmer_name'] }}</li>
+        <li><strong>Contact:</strong> {{ listing['contact_phone'] }}</li>
+        <li>
+          <strong>Status:</strong>
+          {% if listing['status'] == 'Available' %}
+            <span class="status-available">{{ listing['status'] }}</span>
+          {% else %}
+            <span class="status-soldout">{{ listing['status'] }}</span>
+          {% endif %}
+        </li>
+        {% if listing['notes'] %}
+          <li><strong>Notes:</strong> {{ listing['notes'] }}</li>
+        {% endif %}
+      </ul>
+
+      <div class="detail-actions">
+        <a href="{{ url_for('edit_listing', listing_id=listing['id']) }}" class="btn-secondary">Edit Listing</a>
+        <form method="post" action="{{ url_for('delete_listing', listing_id=listing['id']) }}" class="inline-form">
+          <button type="submit" class="btn-danger">Delete Listing</button>
+        </form>
+      </div>
+    </section>
+
+    <div class="detail-right-col">
+      <section class="card inquiry-card">
+        <h2 class="card-heading">Send Buyer Inquiry</h2>
+
+        <!-- Buyer contact and pickup request details. -->
+        <form method="post" action="{{ url_for('listing_detail', listing_id=listing['id']) }}" class="inquiry-form">
+          <div class="field-group">
+            <label for="buyer_name" class="field-label">Buyer Name</label>
+            <input
+              id="buyer_name"
+              name="buyer_name"
+              type="text"
+              class="input-control"
+              value="{{ inquiry_data.get('buyer_name', '') }}"
+              required
+            >
+          </div>
+
+          <div class="field-group">
+            <label for="contact_phone" class="field-label">Contact Phone</label>
+            <input
+              id="contact_phone"
+              name="contact_phone"
+              type="text"
+              class="input-control"
+              value="{{ inquiry_data.get('contact_phone', '') }}"
+              required
+            >
+          </div>
+
+          <div class="field-group">
+            <label for="requested_kg" class="field-label">Requested Quantity (kg)</label>
+            <input
+              id="requested_kg"
+              name="requested_kg"
+              type="number"
+              step="any"
+              min="0.1"
+              class="input-control"
+              value="{{ inquiry_data.get('requested_kg', '') }}"
+              required
+            >
+          </div>
+
+          <div class="field-group">
+            <label for="message" class="field-label">Message / Pickup proposal</label>
+            <textarea
+              id="message"
+              name="message"
+              rows="3"
+              class="input-control textarea-control"
+            >{{ inquiry_data.get('message', '') }}</textarea>
+          </div>
+
+          <button type="submit" class="btn-amber btn-full">Submit Inquiry</button>
+        </form>
+      </section>
+
+      <section class="card recent-inquiries-card">
+        <h2 class="card-heading">Recent Inquiries ({{ inquiries|length }})</h2>
+
+        <!-- Pending requests can be confirmed here. -->
+        {% if inquiries %}
+          <ul class="inquiry-list">
+            {% for inq in inquiries %}
+              <li class="inquiry-item">
+                <span>{{ inq['buyer_name'] }} requested {{ inq['requested_kg'] }} kg -</span>
+                {% if inq['status'] == 'Confirmed' %}
+                  <strong class="status-available">{{ inq['status'] }}</strong>
+                {% else %}
+                  <strong class="status-pending">{{ inq['status'] }}</strong>
+                  {% if inq['status'] == 'Pending' %}
+                    <form
+                      method="post"
+                      action="{{ url_for('confirm_inquiry', inquiry_id=inq['id']) }}"
+                      class="inline-form"
+                    >
+                      <button type="submit" class="btn-outline">Confirm</button>
+                    </form>
+                  {% endif %}
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted-text">No inquiries yet for this harvest batch.</p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+{% endblock %}
