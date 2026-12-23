@@ -53,10 +53,18 @@ def get_connection():
     if not 1 <= port <= 65535:
         raise RuntimeError("MYSQLPORT must be between 1 and 65535.")
 
+    verify_setting = os.environ.get("MYSQL_SSL_VERIFY", "true").strip().lower()
+    if verify_setting not in {"true", "false"}:
+        raise RuntimeError("MYSQL_SSL_VERIFY must be either true or false.")
+
     ssl_ca = os.environ.get("MYSQL_SSL_CA") or None
     tls_context = ssl.create_default_context(cafile=ssl_ca)
-    tls_context.check_hostname = True
-    tls_context.verify_mode = ssl.CERT_REQUIRED
+    if verify_setting == "false":
+        tls_context.check_hostname = False
+        tls_context.verify_mode = ssl.CERT_NONE
+    else:
+        tls_context.check_hostname = True
+        tls_context.verify_mode = ssl.CERT_REQUIRED
 
     connection_options = {
         "host": os.environ["MYSQLHOST"],
