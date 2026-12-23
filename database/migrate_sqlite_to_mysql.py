@@ -2,7 +2,7 @@ import sqlite3
 from pathlib import Path
 from urllib.parse import quote
 
-from database import get_connection
+from database.database import get_connection
 
 BASE_DIR = Path(__file__).resolve().parent
 SQLITE_PATH = BASE_DIR / "lanka_harvest.db"

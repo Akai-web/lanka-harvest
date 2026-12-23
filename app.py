@@ -14,7 +14,7 @@ from flask import (
     url_for,
 )
 
-from database import get_connection
+from database.database import get_connection
 
 # Resolve local upload storage relative to this application.
 BASE_DIR = Path(__file__).resolve().parent
