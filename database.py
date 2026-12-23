@@ -1,11 +1,21 @@
 import os
 import ssl
+from pathlib import Path
 
 import pymysql
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 from pymysql.cursors import DictCursor
 
-load_dotenv()
+DOTENV_PATH = Path(__file__).resolve().with_name(".env")
+load_dotenv(DOTENV_PATH)
+DOTENV_VALUES = dotenv_values(DOTENV_PATH)
+
+
+def _tls_setting(name):
+    value = DOTENV_VALUES.get(name)
+    if value is not None:
+        return value
+    return os.environ.get(name)
 
 
 class DatabaseConnection:
@@ -53,11 +63,31 @@ def get_connection():
     if not 1 <= port <= 65535:
         raise RuntimeError("MYSQLPORT must be between 1 and 65535.")
 
-    verify_setting = os.environ.get("MYSQL_SSL_VERIFY", "true").strip().lower()
+    verify_setting = _tls_setting("MYSQL_SSL_VERIFY")
+    ssl_mode = (_tls_setting("MYSQL_SSL_MODE") or "").strip().upper()
+    if ssl_mode:
+        if ssl_mode == "REQUIRED_NO_VERIFY":
+            if verify_setting and verify_setting.strip().lower() != "false":
+                raise RuntimeError(
+                    "MYSQL_SSL_MODE conflicts with MYSQL_SSL_VERIFY."
+                )
+            verify_setting = "false"
+        elif ssl_mode == "VERIFY_IDENTITY":
+            if verify_setting and verify_setting.strip().lower() != "true":
+                raise RuntimeError(
+                    "MYSQL_SSL_MODE conflicts with MYSQL_SSL_VERIFY."
+                )
+            verify_setting = "true"
+        else:
+            raise RuntimeError(
+                "MYSQL_SSL_MODE must be VERIFY_IDENTITY or REQUIRED_NO_VERIFY."
+            )
+
+    verify_setting = (verify_setting or "true").strip().lower()
     if verify_setting not in {"true", "false"}:
         raise RuntimeError("MYSQL_SSL_VERIFY must be either true or false.")
 
-    ssl_ca = os.environ.get("MYSQL_SSL_CA") or None
+    ssl_ca = _tls_setting("MYSQL_SSL_CA") or None
     tls_context = ssl.create_default_context(cafile=ssl_ca)
     if verify_setting == "false":
         tls_context.check_hostname = False

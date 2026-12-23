@@ -50,9 +50,9 @@ CREATE DATABASE IF NOT EXISTS rwps_db
     COLLATE utf8mb4_unicode_ci;
 ```
 
-Copy `.env.example` to `.env`, then set `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, and `MYSQLPASSWORD` to match your MySQL connection. Keep `.env` private and out of Git. TLS is always enabled and certificate verification is on by default; set `MYSQL_SSL_CA` to a CA certificate file path if your provider uses a custom CA.
+Copy `.env.example` to `.env`, then set `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, and `MYSQLPASSWORD` to match your MySQL connection. Keep `.env` private and out of Git. `database.py` loads this project-local `.env` explicitly; TLS settings in it take precedence over matching process environment settings. TLS is always enabled and certificate verification is on by default; set `MYSQL_SSL_CA` to a CA certificate file path if your provider uses a custom CA.
 
-For a temporary demo or migration against a trusted Railway endpoint with a self-signed proxy certificate, you can add `MYSQL_SSL_VERIFY=false` to `.env`. This disables certificate and hostname verification but **does not disable TLS encryption**. Use it only when needed; without certificate verification, a network attacker could impersonate the server. Remove the flag or set it to `true` when you have a trusted CA certificate.
+For a temporary demo or migration against a trusted Railway endpoint with a self-signed proxy certificate, add `MYSQL_SSL_VERIFY=false` to `.env` (or use `MYSQL_SSL_MODE=REQUIRED_NO_VERIFY`). This disables certificate and hostname verification but **does not disable TLS encryption**. Use it only when needed; without certificate verification, a network attacker could impersonate the server. Remove the override or use `MYSQL_SSL_VERIFY=true` when you have a trusted CA certificate.
 
 From the project directory, install dependencies and run the app:
 
@@ -180,7 +180,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 SHOW GRANTS FOR 'lankaharvest_app'@'%';
 ```
 
-In Vercel, add `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, and `MYSQLPASSWORD`. Use the Railway **public** hostname and port, the database name you confirmed, `lankaharvest_app`, and its password set privately in Vercel. The app does not read `MYSQL_ROOT_PASSWORD`, `MYSQL_URL`, or `MYSQL_PUBLIC_URL`. TLS is always enabled; verification is enabled by default, with optional `MYSQL_SSL_CA` for a custom CA. Only use `MYSQL_SSL_VERIFY=false` temporarily for a trusted demo/migration if the proxy certificate cannot be verified.
+In Vercel, add `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, and `MYSQLPASSWORD`. Use the Railway **public** hostname and port, the database name you confirmed, `lankaharvest_app`, and its password set privately in Vercel. The app does not read `MYSQL_ROOT_PASSWORD`, `MYSQL_URL`, or `MYSQL_PUBLIC_URL`. Optional TLS settings are `MYSQL_SSL_CA`, `MYSQL_SSL_VERIFY`, or `MYSQL_SSL_MODE`; verification is strict by default. Only use `MYSQL_SSL_VERIFY=false` or `MYSQL_SSL_MODE=REQUIRED_NO_VERIFY` temporarily for a trusted demo/migration if the proxy certificate cannot be verified.
 
 To migrate existing local SQLite records, set the same Railway variables in your ignored local `.env` and run `python migrate_sqlite_to_mysql.py` once. The migration requires the tables above to exist and be empty. **Do not run `python database.py` or start the app first**: `database.py` seeds sample listings, and the migration refuses a non-empty target. **Uploaded photos are stored on Vercel's temporary filesystem and will not persist across restarts or redeploys; use separate persistent object storage for them.**
 
