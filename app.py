@@ -1,9 +1,9 @@
 import os
-import sqlite3
 import tempfile
 from uuid import uuid4
 from pathlib import Path
 
+import pymysql
 from flask import (
     Flask,
     g,
@@ -14,9 +14,9 @@ from flask import (
     url_for,
 )
 
-from database import DB_PATH, init_db
+from database import get_connection, init_db
 
-# Resolve the database path relative to this application.
+# Resolve local upload storage relative to this application.
 BASE_DIR = Path(__file__).resolve().parent
 if os.environ.get("VERCEL") == "1":
     UPLOAD_FOLDER = Path(tempfile.gettempdir()) / "lankaharvest-uploads"
@@ -33,13 +33,10 @@ app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
 init_db()
 
 
-# Reuse one SQLite connection for the current application context.
+# Reuse one MySQL connection for the current application context.
 def get_db():
     if "db" not in g:
-        conn = sqlite3.connect(DB_PATH)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        g.db = conn
+        g.db = get_connection()
     return g.db
 
 
@@ -116,12 +113,12 @@ def index():
     params = []
 
     if q:
-        sql += " AND (LOWER(crop_name) LIKE ? OR LOWER(farmer_name) LIKE ? OR LOWER(notes) LIKE ?)"
+        sql += " AND (LOWER(crop_name) LIKE %s OR LOWER(farmer_name) LIKE %s OR LOWER(notes) LIKE %s)"
         pattern = f"%{q.lower()}%"
         params.extend([pattern, pattern, pattern])
 
     if district:
-        sql += " AND district = ?"
+        sql += " AND district = %s"
         params.append(district)
 
     if sort == "price_asc":
@@ -202,7 +199,7 @@ def new_listing():
                         farmer_name, contact_phone, crop_name, district,
                         quantity_kg, price_per_kg, status, notes, image_filename
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, 'Available', ?, ?)
+                    VALUES (%s, %s, %s, %s, %s, %s, 'Available', %s, %s)
                     """,
                     (
                         form_data["farmer_name"],
@@ -216,7 +213,7 @@ def new_listing():
                     ),
                 )
                 db.commit()
-            except sqlite3.Error:
+            except pymysql.MySQLError:
                 remove_listing_image(image_filename)
                 raise
             return redirect(url_for("index"))
@@ -227,7 +224,7 @@ def new_listing():
 @app.route("/listing/<int:listing_id>", methods=["GET", "POST"])
 def listing_detail(listing_id):
     db = get_db()
-    listing = db.execute("SELECT * FROM listings WHERE id = ?", (listing_id,)).fetchone()
+    listing = db.execute("SELECT * FROM listings WHERE id = %s", (listing_id,)).fetchone()
     if listing is None:
         return "Harvest listing not found.", 404
 
@@ -261,7 +258,7 @@ def listing_detail(listing_id):
                 INSERT INTO inquiries (
                     listing_id, buyer_name, contact_phone, requested_kg, message, status
                 )
-                VALUES (?, ?, ?, ?, ?, 'Pending')
+                VALUES (%s, %s, %s, %s, %s, 'Pending')
                 """,
                 (
                     listing_id,
@@ -274,7 +271,7 @@ def listing_detail(listing_id):
             db.commit()                     
             return redirect(url_for("listing_detail", listing_id=listing_id))
     inquiries = db.execute(
-        "SELECT * FROM inquiries WHERE listing_id = ? ORDER BY id DESC",
+        "SELECT * FROM inquiries WHERE listing_id = %s ORDER BY id DESC",
         (listing_id,),
     ).fetchall()
 
@@ -292,13 +289,13 @@ def listing_detail(listing_id):
 def confirm_inquiry(inquiry_id):
     db = get_db()
     inquiry = db.execute(
-        "SELECT id, listing_id FROM inquiries WHERE id = ?", (inquiry_id,)
+        "SELECT id, listing_id FROM inquiries WHERE id = %s", (inquiry_id,)
     ).fetchone()
     if inquiry is None:
         return "Inquiry not found.", 404
 
     db.execute(
-        "UPDATE inquiries SET status = 'Confirmed' WHERE id = ? AND status = 'Pending'",
+        "UPDATE inquiries SET status = 'Confirmed' WHERE id = %s AND status = 'Pending'",
         (inquiry_id,),
     )
     db.commit()
@@ -309,7 +306,7 @@ def confirm_inquiry(inquiry_id):
 @app.route("/listing/<int:listing_id>/edit", methods=["GET", "POST"])
 def edit_listing(listing_id):
     db = get_db()
-    listing = db.execute("SELECT * FROM listings WHERE id = ?", (listing_id,)).fetchone()
+    listing = db.execute("SELECT * FROM listings WHERE id = %s", (listing_id,)).fetchone()
     if listing is None:
         return "Harvest listing not found.", 404
 
@@ -369,10 +366,10 @@ def edit_listing(listing_id):
                 db.execute(
                     """
                     UPDATE listings
-                    SET farmer_name = ?, contact_phone = ?, crop_name = ?, district = ?,
-                        quantity_kg = ?, price_per_kg = ?, status = ?, notes = ?,
-                        image_filename = ?
-                    WHERE id = ?
+                    SET farmer_name = %s, contact_phone = %s, crop_name = %s, district = %s,
+                        quantity_kg = %s, price_per_kg = %s, status = %s, notes = %s,
+                        image_filename = %s
+                    WHERE id = %s
                     """,
                     (
                         form_data["farmer_name"],
@@ -388,7 +385,7 @@ def edit_listing(listing_id):
                     ),
                 )
                 db.commit()
-            except sqlite3.Error:
+            except pymysql.MySQLError:
                 if image_filename != listing["image_filename"]:
                     remove_listing_image(image_filename)
                 raise
@@ -404,13 +401,13 @@ def edit_listing(listing_id):
 def delete_listing(listing_id):
     db = get_db()
     listing = db.execute(
-        "SELECT id, image_filename FROM listings WHERE id = ?", (listing_id,)
+        "SELECT id, image_filename FROM listings WHERE id = %s", (listing_id,)
     ).fetchone()
     if listing is None:
         return "Harvest listing not found.", 404
 
-    db.execute("DELETE FROM inquiries WHERE listing_id = ?", (listing_id,))
-    db.execute("DELETE FROM listings WHERE id = ?", (listing_id,))
+    db.execute("DELETE FROM inquiries WHERE listing_id = %s", (listing_id,))
+    db.execute("DELETE FROM listings WHERE id = %s", (listing_id,))
     db.commit()
     remove_listing_image(listing["image_filename"])
     return redirect(url_for("index"))
