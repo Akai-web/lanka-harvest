@@ -1,4 +1,5 @@
 import os
+import ssl
 
 import pymysql
 from dotenv import load_dotenv
@@ -32,30 +33,44 @@ class DatabaseConnection:
 
 
 def get_connection():
-    host = os.environ.get("MYSQL_HOST")
-    user = os.environ.get("MYSQL_USER")
-    database = os.environ.get("MYSQL_DATABASE", "rwps_db")
-    if not host or not user:
+    required = (
+        "MYSQLHOST",
+        "MYSQLPORT",
+        "MYSQLDATABASE",
+        "MYSQLUSER",
+        "MYSQLPASSWORD",
+    )
+    missing = [name for name in required if not os.environ.get(name)]
+    if missing:
         raise RuntimeError(
-            "Set MYSQL_HOST and MYSQL_USER in the environment or .env file."
+            "Set the required MySQL environment variables: " + ", ".join(missing)
         )
 
+    try:
+        port = int(os.environ["MYSQLPORT"])
+    except ValueError as error:
+        raise RuntimeError("MYSQLPORT must be an integer.") from error
+    if not 1 <= port <= 65535:
+        raise RuntimeError("MYSQLPORT must be between 1 and 65535.")
+
+    ssl_ca = os.environ.get("MYSQL_SSL_CA") or None
+    tls_context = ssl.create_default_context(cafile=ssl_ca)
+    tls_context.check_hostname = True
+    tls_context.verify_mode = ssl.CERT_REQUIRED
+
     connection_options = {
-        "host": host,
-        "port": int(os.environ.get("MYSQL_PORT", "3306")),
-        "user": user,
-        "password": os.environ.get("MYSQL_PASSWORD", ""),
-        "database": database,
+        "host": os.environ["MYSQLHOST"],
+        "port": port,
+        "user": os.environ["MYSQLUSER"],
+        "password": os.environ["MYSQLPASSWORD"],
+        "database": os.environ["MYSQLDATABASE"],
         "charset": "utf8mb4",
         "cursorclass": DictCursor,
         "connect_timeout": 10,
         "read_timeout": 10,
         "write_timeout": 10,
+        "ssl": tls_context,
     }
-
-    ssl_ca = os.environ.get("MYSQL_SSL_CA")
-    if ssl_ca:
-        connection_options["ssl"] = {"ca": ssl_ca}
 
     return DatabaseConnection(pymysql.connect(**connection_options))
 

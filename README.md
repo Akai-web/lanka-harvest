@@ -50,24 +50,22 @@ CREATE DATABASE IF NOT EXISTS rwps_db
     COLLATE utf8mb4_unicode_ci;
 ```
 
-Copy `.env.example` to `.env`, then set `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, and `MYSQL_DATABASE` to match your MySQL connection. Keep `.env` private and out of Git.
-Use a dedicated MySQL account for the app with access limited to `rwps_db`; do not deploy using the MySQL `root` account.
+Copy `.env.example` to `.env`, then set `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, and `MYSQLPASSWORD` to match your MySQL connection. Keep `.env` private and out of Git. The connection always uses TLS and verifies the server certificate; set `MYSQL_SSL_CA` to a CA certificate file path only if your provider requires a custom CA.
 
-From the project directory, install dependencies and initialize the schema:
+From the project directory, install dependencies and run the app:
 
 ```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
-# Edit .env with your MySQL connection details before continuing.
-python database.py
+# Edit .env with your database connection details before continuing.
 python app.py
 ```
 
 Open [http://127.0.0.1:5000](http://127.0.0.1:5000) in your browser.
 
-`database.py` creates the MySQL tables and seeds sample records if the listings table is empty. The app also initializes the schema at startup. Locally uploaded images are stored in `static/uploads/`. Existing data in an old SQLite database is not copied automatically.
+The application expects its tables to have been created by an administrator; its runtime user only needs data permissions. `python database.py` is an optional local setup utility that creates tables and seeds legacy sample listings, and therefore requires DDL permissions. For curated demo data, run `python seed_sample_data.py` after schema setup; it refuses to seed if either table already contains rows. Locally uploaded images are stored in `static/uploads/`.
 
 To keep existing SQLite listings and inquiries, back up `lanka_harvest.db`, set `.env` to the MySQL connection, and run this **before** starting the app:
 
@@ -92,6 +90,7 @@ lanka-harvest/
 ├── app.py                 # Flask routes and application
 ├── database.py            # MySQL schema and sample data
 ├── migrate_sqlite_to_mysql.py # One-time SQLite data migration
+├── seed_sample_data.py    # Safe demo listings and inquiries
 ├── requirements.txt       # Python dependencies
 ├── templates/             # HTML pages
 ├── static/
@@ -127,23 +126,63 @@ The ignore rules keep the virtual environment, Python caches, local database fil
 
 `app.py` exposes the Flask application as `app`, and `vercel.json` configures routing. A MySQL server running on your computer is not reachable by Vercel. Create a hosted MySQL service in [Railway](https://docs.railway.com/databases/mysql), then enable **Settings → Networking → Public Access** to get its TCP proxy hostname and port. Railway notes that traffic through the TCP proxy can incur network-egress charges.
 
-In Railway MySQL, create `rwps_db` and a dedicated app user instead of using `root`:
+Connect to the Railway public endpoint as `root` only for one-time setup. The client prompts for the password; do not put it in the command:
 
-```sql
-CREATE DATABASE IF NOT EXISTS rwps_db
-    CHARACTER SET utf8mb4
-    COLLATE utf8mb4_unicode_ci;
-
-CREATE USER 'lanka_harvest_app'@'%'
-    IDENTIFIED BY 'replace-with-a-new-unique-password';
-
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, REFERENCES
-    ON rwps_db.* TO 'lanka_harvest_app'@'%';
+```powershell
+mysql --host=hopper.proxy.rlwy.net --port=57271 --user=root --password --ssl-mode=REQUIRED
 ```
 
-Use the Railway **public** hostname and port in Vercel's project environment variables, not Railway's private/internal hostname. Set `SECRET_KEY`, `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, and `MYSQL_DATABASE` (`rwps_db`). Never paste the new password into chat or commit it; store it only in Vercel's environment settings and your ignored local `.env`. If your provider requires a TLS CA certificate, set `MYSQL_SSL_CA` to its certificate path.
+In the SQL below, replace `railway` with the actual `MYSQLDATABASE` value from Railway if it differs:
 
-To migrate existing local SQLite records, point your local `.env` at the hosted database and run `python migrate_sqlite_to_mysql.py` once before serving traffic. The MySQL database then keeps listings and inquiries across Vercel restarts. Uploaded images still use temporary Vercel storage and can disappear; add persistent object storage when you're ready.
+```sql
+CREATE DATABASE IF NOT EXISTS railway
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
+USE railway;
+
+CREATE TABLE IF NOT EXISTS listings (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    farmer_name VARCHAR(255) NOT NULL,
+    contact_phone VARCHAR(50) NOT NULL,
+    crop_name VARCHAR(255) NOT NULL,
+    district VARCHAR(100) NOT NULL,
+    quantity_kg DOUBLE NOT NULL,
+    price_per_kg DOUBLE NOT NULL,
+    notes TEXT,
+    image_filename VARCHAR(255),
+    status VARCHAR(50) NOT NULL DEFAULT 'Available',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS inquiries (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    listing_id INT NOT NULL,
+    buyer_name VARCHAR(255) NOT NULL,
+    contact_phone VARCHAR(50) NOT NULL,
+    requested_kg DOUBLE NOT NULL,
+    message TEXT,
+    status VARCHAR(50) NOT NULL DEFAULT 'Pending',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_inquiries_listing
+        FOREIGN KEY (listing_id) REFERENCES listings(id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE USER 'lankaharvest_app'@'%'
+    IDENTIFIED BY '<set-a-new-secret-privately>'
+    REQUIRE SSL;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON railway.* TO 'lankaharvest_app'@'%';
+
+SHOW GRANTS FOR 'lankaharvest_app'@'%';
+```
+
+In Vercel, add `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, and `MYSQLPASSWORD`. Use the Railway **public** hostname and port, the database name you confirmed, `lankaharvest_app`, and its password set privately in Vercel. The app does not read `MYSQL_ROOT_PASSWORD`, `MYSQL_URL`, or `MYSQL_PUBLIC_URL`. TLS with server-certificate and hostname verification is always enabled; if Railway's certificate is not in the runtime trust store, set optional `MYSQL_SSL_CA` to the CA file path.
+
+To migrate existing local SQLite records, set the same Railway variables in your ignored local `.env` and run `python migrate_sqlite_to_mysql.py` once. The migration requires the tables above to exist and be empty. **Do not run `python database.py` or start the app first**: `database.py` seeds sample listings, and the migration refuses a non-empty target. **Uploaded photos are stored on Vercel's temporary filesystem and will not persist across restarts or redeploys; use separate persistent object storage for them.**
+
+If the database should instead contain demo content, run `python seed_sample_data.py` after tables exist and only while both tables are empty. Do not run it after migrating or seeding other listings.
 
 ---
 

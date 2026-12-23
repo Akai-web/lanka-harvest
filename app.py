@@ -14,7 +14,7 @@ from flask import (
     url_for,
 )
 
-from database import get_connection, init_db
+from database import get_connection
 
 # Resolve local upload storage relative to this application.
 BASE_DIR = Path(__file__).resolve().parent
@@ -28,10 +28,6 @@ app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-change-in-prod")
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
-
-# Add the image column to existing databases and create missing tables.
-init_db()
-
 
 # Reuse one MySQL connection for the current application context.
 def get_db():
