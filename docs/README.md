@@ -24,10 +24,9 @@
 <p align="center">
   <a href="#project-overview">Overview</a> •
   <a href="#performance">Performance</a> •
-  <a href="#problem-statement">Problem</a> •
-  <a href="#participant-details">Participant</a> •
+  <a href="#screens">Screens</a> •
   <a href="#key-features">Features</a> •
-  <a href="#system-architecture">Architecture</a> •
+  <a href="#about-the-code">Code</a> •
   <a href="#tech-stack">Tech Stack</a> •
   <a href="#project-structure">Structure</a> •
   <a href="#setup--installation">Setup</a> •
@@ -76,48 +75,53 @@ Sri Lankan farmers and fresh-produce buyers often find it difficult to discover 
 ## Key Features
 
 - **Marketplace discovery:** Browse fresh produce listings with crop, quantity, price, district, and availability.
-- **Search and filters:** Search listings and filter them by district.
-- **Flexible sorting:** Sort listings by newest, quantity, or price.
+- **Search, filtering, and sorting:** Search by crop, filter by district, and sort by newest or price (low-to-high or high-to-low).
 - **Farmer and Buyer accounts:** Register and sign in to separate role-specific dashboards.
 - **Owner-only listing management:** Farmers can create, edit, and delete only their own listings.
-- **Persistent image uploads:** Validated photo bytes are stored in MySQL so Vercel function instances can serve them on later requests.
+- **Persistent harvest photos:** Validated images up to 5 MB are stored in MySQL and served from listing records.
 - **Private buyer inquiries:** Only signed-in Buyers can send requests; request details are private to the listing Farmer and submitting Buyer.
-- **Inquiry lifecycle and stock reservation:** Farmer confirmation reserves the requested quantity; farmers can undo before pickup, arrange pickup, and buyers confirm completion.
-- **Inquiry management and stats:** Farmers see request details and per-listing inquiry totals.
-- **Responsive interface:** Use a custom HTML and CSS interface across desktop and mobile screens.
-- **Secure database access:** Connect to MySQL with environment-based configuration and TLS support.
+- **Inquiry lifecycle:** Farmers confirm requests, which reserves stock; they can undo before pickup or arrange pickup, and Buyers confirm receipt.
+- **Role-specific dashboards:** Farmers manage listings and buyer requests; Buyers track their own inquiries and statuses.
+- **Responsive interface:** Shared navigation and custom HTML/CSS layouts support desktop and mobile screens.
 
 ---
 
 ## Screens
 
-| Screen | Description |
+| Page | What it does |
 | :--- | :--- |
-| **Home / Marketplace** | Search and filter produce listings. |
-| **Add / Edit Listing** | Enter crop, farmer, district, quantity, price, status, and photo details. |
-| **Listing Details** | View listing information and submit or confirm buyer inquiries. |
+| **Marketplace** (`index.html`) | Search crop names, filter by Sri Lankan district, sort by newest or price, and browse listing cards with status, price, quantity, farmer name, and photo when available. |
+| **Create account / Sign in** (`auth.html`) | Register as a Farmer or Buyer with contact details, or sign in to an existing account. |
+| **Farmer dashboard** (`farmer_dashboard.html`) | Review listing and inquiry totals, manage owned harvests, and handle requests through confirmation, undo, and pickup arrangement. |
+| **Buyer dashboard** (`buyer_dashboard.html`) | Track the Buyer’s own requests, status, requested quantity, and confirm receipt after pickup is arranged. |
+| **Post / Edit harvest** (`form.html`) | Enter crop, district, available kilograms, price per kilogram, pickup notes, and an optional photo; edit existing listing status and photo. |
+| **Harvest details** (`detail.html`) | View harvest information and notes; Buyers can inquire about available listings, while the Farmer-owner can manage the listing and its requests. |
 
 ---
 
-## System Architecture
+## About the Code
 
 ```text
 Browser
    |
-   | HTTP requests
+   | HTTP requests and HTML forms
    v
-Flask Application (app.py)
+Flask application (app.py)
+   |              |
+   |              +-- Jinja templates (templates/)
    |
    | PyMySQL
    v
-MySQL Database
-   |
-   +-- accounts
-   +-- listings (farmer_id -> accounts.id)
-   +-- inquiries (buyer_id -> accounts.id)
+MySQL database
+   +-- accounts (Farmer and Buyer accounts)
+   +-- listings (farmer_id -> accounts.id, image_data)
+   +-- inquiries (buyer_id -> accounts.id, listing_id -> listings.id)
+       stock_reserved tracks inventory reserved by a confirmed request
 ```
 
-The application uses Flask routes to serve HTML templates and manage listings and inquiries. Database credentials, the session signing key, and local TLS options are loaded from environment variables or ignored `docs/.env`.
+`app.py` contains the Flask routes for the marketplace, account flows, dashboards, listing management, and inquiry transitions. `templates/` contains the Jinja pages, while `static/css/style.css` provides the shared interface styling. `database/database.py` loads local settings from `docs/.env`, opens TLS-configured MySQL connections, and initializes the legacy base tables; separate migration scripts add accounts, stored image bytes, and inquiry stock-reservation support.
+
+New harvest photos are validated and saved to the MySQL `listings.image_data` column, rather than relying on Vercel's temporary filesystem. `tests/test_role_access.py` uses a mocked database to exercise role access, ownership, inquiry privacy, image handling, and inquiry transitions without connecting to a live database.
 
 ---
 
@@ -125,12 +129,12 @@ The application uses Flask routes to serve HTML templates and manage listings an
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Frontend** | HTML5, CSS3, Jinja templates | Responsive marketplace interface |
+| **Frontend** | HTML5, CSS3, Jinja templates | Server-rendered, responsive marketplace pages |
 | **Backend** | Python 3.11+, Flask | Routes, validation, and application logic |
-| **Database** | MySQL / PyMySQL | Listings and buyer inquiries |
-| **Configuration** | python-dotenv | Secure environment-variable loading |
-| **Deployment** | Vercel | Serverless Flask hosting |
-| **Database hosting** | Railway-compatible MySQL | Public or private MySQL deployment |
+| **Database** | MySQL / PyMySQL | Accounts, listings, photos, and inquiries |
+| **Configuration** | python-dotenv | Loads local configuration from `docs/.env` |
+| **Testing** | Python `unittest` | Mocked application and migration tests |
+| **Hosting** | Vercel and MySQL-compatible hosting | Serverless Flask app and persistent relational data |
 
 ---
 
@@ -138,41 +142,47 @@ The application uses Flask routes to serve HTML templates and manage listings an
 
 ```text
 lanka-harvest/
-├── app.py                       # Flask routes and application setup
+├── app.py
+├── requirements.txt             # Application dependencies
+├── vercel.json                  # Vercel Python entry point and route
+├── .gitignore
 ├── database/
-│   ├── database.py              # MySQL connection, schema, and seed helpers
-│   ├── migrate_sqlite_to_mysql.py
-│   ├── migrate_accounts.py      # Account/ownership schema migration
-│   ├── migrate_listing_images.py # Persistent image BLOB column
-│   ├── assign_legacy_owners.py  # Explicit old-record mapping
+│   ├── __init__.py
+│   ├── database.py              # MySQL connection and base-table initializer
+│   ├── assign_legacy_owners.py
 │   ├── legacy_ownership.example.csv
+│   ├── migrate_accounts.py
+│   ├── migrate_inquiry_workflow.py
+│   ├── migrate_listing_images.py
+│   ├── migrate_sqlite_to_mysql.py
 │   └── seed_sample_data.py
-├── design/    
+├── design/
 │   ├── Lanka-harvest Logo.png
 │   ├── Desktop Wireframes/
 │   └── Mobile Wireframes/
 ├── docs/
-|   ├──requirements.txt     # Python packages (move to root for Vercel)
 │   ├── README.md
 │   ├── .env.example
 │   ├── .gitignore
-│   ├── vercel.json              # Move to root for Vercel
+│   ├── requirements.txt
+│   ├── vercel.json
 │   └── purpose.md
 ├── static/
-│   ├── css/
-│   │   └── style.css
+│   ├── css/style.css
 │   ├── images/
+│   │   ├── gtmetrix-score.png
 │   │   └── lankaharvest-logo.png
-│   └── uploads/
-│       └── .gitkeep
-└── templates/
-    ├── base.html
-    ├── index.html
-    ├── auth.html
-    ├── farmer_dashboard.html
-    ├── buyer_dashboard.html
-    ├── form.html
-    └── detail.html
+│   └── uploads/.gitkeep         # Legacy local-upload directory
+├── templates/
+│   ├── base.html
+│   ├── index.html
+│   ├── auth.html
+│   ├── farmer_dashboard.html
+│   ├── buyer_dashboard.html
+│   ├── form.html
+│   └── detail.html
+└── tests/
+    └── test_role_access.py
 ```
 
 ---
@@ -196,19 +206,19 @@ py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-3. Install the dependencies:
+3. Install the dependencies from the repository-root requirements file:
 
 ```powershell
-python -m pip install -r .\design\requirements.txt
+python -m pip install -r .\requirements.txt
 ```
 
-4. Copy the environment template:
+4. Copy the local environment template:
 
 ```powershell
-Copy-Item docs/.env.example docs/.env
+Copy-Item .\docs\.env.example .\docs\.env
 ```
 
-5. Set the MySQL values and a unique `SECRET_KEY` in ignored `docs/.env`. Use a DDL-capable database account only for schema setup; the deployed app should use a restricted application account:
+5. Set the MySQL values and a unique `SECRET_KEY` in ignored `docs/.env`. Use a DDL-capable database account only for schema setup; the running app should use a restricted account:
 
 ```env
 MYSQLHOST=your-mysql-host
@@ -219,7 +229,7 @@ MYSQLPASSWORD=your-password
 SECRET_KEY=generate-a-long-random-secret
 ```
 
-6. With a DDL-capable database account configured locally, initialize the base tables and account/ownership schema:
+6. With a DDL-capable account configured, initialize the base tables and apply the feature migrations:
 
 ```powershell
 python .\database\database.py
@@ -234,12 +244,12 @@ Then switch `docs/.env` to the restricted app account and start the application:
 python .\app.py
 ```
 
-Visit [http://127.0.0.1:5000](http://127.0.0.1:5000). The schema initializer creates tables only; use `python .\database\seed_sample_data.py` separately if you want demo records.
+Visit [http://127.0.0.1:5000](http://127.0.0.1:5000). The base initializer creates tables but does not insert sample records; run `python .\database\seed_sample_data.py` separately if you want demo data.
 
 If PowerShell blocks virtual-environment activation:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r design\requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe database\database.py
 .\.venv\Scripts\python.exe database\migrate_accounts.py
 .\.venv\Scripts\python.exe database\migrate_listing_images.py
@@ -302,7 +312,7 @@ These tests do not connect to Railway or alter a live database.
 
 `app.py` exposes a Flask application named `app`, and `vercel.json` routes requests to it.
 
-For Vercel deployment:
+The Vercel configuration and dependency manifest are already at the repository root (`vercel.json` and `requirements.txt`). For deployment:
 
 1. Create and connect a hosted MySQL database.
 2. Create the base tables, then run `database/migrate_accounts.py`, `database/migrate_listing_images.py`, and `database/migrate_inquiry_workflow.py` with a DDL-capable connection before deploying the account, image, and inquiry workflow features.
@@ -313,34 +323,32 @@ For Vercel deployment:
    - `MYSQLUSER`
    - `MYSQLPASSWORD`
    - `SECRET_KEY` (generate a unique value; do not use a source-code default)
-4. Optional TLS variables:
+4. Optional MySQL TLS settings:
    - `MYSQL_SSL_CA`
    - `MYSQL_SSL_VERIFY`
-   - `MYSQL_SSL_MODE`
+   - `MYSQL_SSL_MODE` (`VERIFY_IDENTITY` or `REQUIRED_NO_VERIFY`)
 
-TLS verification is enabled by default. New listing photos are stored in the MySQL `listings.image_data` BLOB column, not Vercel's temporary filesystem. This avoids an additional storage service, but photos increase database storage and backup size. Images that were already lost from Vercel cannot be recovered and must be uploaded again.
-
-Vercel reads `requirements.txt` and `vercel.json` from the repository root. In the current worktree those files are under `design/` and `docs/`, respectively; restore them to the repository root before deploying if this layout is retained.
+TLS certificate and hostname verification are enabled by default. New listing photos are stored in the MySQL `listings.image_data` BLOB column, not Vercel's temporary filesystem. This keeps new uploads available across serverless invocations, but increases database storage and backup size. Legacy files that exist only in a local upload directory are not durable on Vercel.
 
 ---
 
 ## Security and Privacy Notes
 
 - Never commit `.env`, database passwords, or private credentials.
-- `docs/.env`, the private legacy ownership CSV, and uploaded listing images should remain ignored by Git.
+- Keep `docs/.env` and `database/legacy_ownership.csv` private; the root `.gitignore` excludes environment files, local databases, the private mapping file, and legacy files in `static/uploads/`.
 - Passwords are stored as Werkzeug password hashes; sessions use an HttpOnly, SameSite cookie and CSRF tokens protect form submissions.
 - Route-level checks enforce account roles and listing ownership; hiding buttons in the interface is not the security boundary.
 - Inquiry transitions check the Farmer/Buyer owner and lock relevant rows while changing status and reserving inventory.
 - Database queries use parameterized values to reduce SQL-injection risk.
-- Uploaded images are checked by file extension and file signature.
-- New listing photos are stored in MySQL; old filesystem-only images are served only if their local files still exist.
+- Listing images are restricted by file type and signature and limited to 5 MB. New image bytes are stored in MySQL; legacy filesystem-only photos are available only when their files exist locally.
+- Listing contact details are shown to the listing Farmer and signed-in Buyers; unauthenticated visitors are prompted to sign in as a Buyer.
 - Account recovery and email verification are not implemented yet.
 
 ---
 
 ## AI Disclosure
 
-This project has received AI-assisted development from the **Copillot agent**. AI assistance was used to make and document the following changes:
+This project has received AI-assisted development from the **Copilot agent**. AI assistance was used to make and document the following changes:
 
 | File(s) | AI-assisted changes | Why |
 | :--- | :--- | :--- |
