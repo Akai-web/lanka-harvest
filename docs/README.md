@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  <a href="https://lanka-harvest.vercel.app/">Live demo</a>
+</p>
+
+<p align="center">
   <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=20&pause=1200&color=22C55E&center=true&vCenter=true&repeat=true&width=760&lines=Discover+Fresh+Harvests;Compare+Local+Produce+Prices;Connect+Farmers+with+Buyers" alt="Animated Lanka Harvest banner" />
 </p>
 
@@ -31,6 +35,16 @@
 </p>
 
 <img src="https://capsule-render.vercel.app/api?type=rect&color=0:16a34a,50:22c55e,100:14532d&height=3&section=header" width="100%" />
+
+---
+
+## Performance
+
+![GTmetrix performance report for Lanka Harvest](../static/images/gtmetrix-score.png)
+
+GTmetrix Grade: **A** · Performance: **92%** · Structure: **100%**
+
+LCP: **1.3s** · TBT: **0ms** · CLS: **0**
 
 ---
 
