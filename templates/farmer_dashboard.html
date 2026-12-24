@@ -3,11 +3,46 @@
 {% block title %}Farmer Dashboard — LankaHarvest{% endblock %}
 
 {% block content %}
-  <h1 class="page-title">Farmer Dashboard</h1>
-  <p><a class="btn-primary" href="{{ url_for('new_listing') }}">+ Post a harvest</a></p>
+  <header class="dashboard-header">
+    <div>
+      <p class="eyebrow">FARMER WORKSPACE</p>
+      <h1 class="page-title">Welcome, {{ current_user()['display_name'] }}</h1>
+      <p class="muted-text">Your harvests and buyer activity, all in one place.</p>
+    </div>
+    <a class="btn-primary" href="{{ url_for('new_listing') }}">+ Post a harvest</a>
+  </header>
 
-  <section>
-    <h2>Your Listings</h2>
+  <section class="stats-grid" aria-label="Farmer dashboard summary">
+    <article class="stat-card">
+      <span class="stat-label">Your listings</span>
+      <strong class="stat-value">{{ stats['listing_count'] }}</strong>
+      <span class="stat-caption">harvests posted</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Available</span>
+      <strong class="stat-value">{{ stats['available_count'] }}</strong>
+      <span class="stat-caption">ready for buyers</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Buyer requests</span>
+      <strong class="stat-value">{{ stats['inquiry_count'] }}</strong>
+      <span class="stat-caption">across your listings</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Requested quantity</span>
+      <strong class="stat-value">{{ stats['requested_kg_total']|round(1) }}</strong>
+      <span class="stat-caption">kg requested</span>
+    </article>
+  </section>
+
+  <section class="dashboard-section">
+    <div class="section-heading">
+      <div>
+        <h2>Your Listings</h2>
+        <p class="muted-text">Manage the harvests you have shared with buyers.</p>
+      </div>
+      <span class="section-count">{{ stats['listing_count'] }}</span>
+    </div>
     {% if listings %}
       <div class="cards-grid">
         {% for listing in listings %}
@@ -16,27 +51,45 @@
               <h3 class="crop-title">
                 <a href="{{ url_for('listing_detail', listing_id=listing['id']) }}">{{ listing['crop_name'] }} — {{ listing['district'] }}</a>
               </h3>
-              <p>Status: {{ listing['status'] }}</p>
-              <p>Inquiries: {{ listing['inquiry_count'] }}</p>
-              <p>Total requested: {{ listing['requested_kg_total'] }} kg</p>
-              <p>Pending: {{ listing['pending_count'] }} · Confirmed: {{ listing['confirmed_count'] }}</p>
-              <a class="btn-secondary" href="{{ url_for('edit_listing', listing_id=listing['id']) }}">Edit listing</a>
+              <p class="listing-status-line">Status: <strong class="{% if listing['status'] == 'Available' %}status-available{% else %}status-soldout{% endif %}">{{ listing['status'] }}</strong></p>
+              <div class="listing-mini-stats">
+                <span><strong>{{ listing['inquiry_count'] }}</strong> requests</span>
+                <span><strong>{{ listing['requested_kg_total']|round(1) }}</strong> kg requested</span>
+              </div>
+              <p class="muted-text">
+                Pending {{ listing['pending_count'] }} · Confirmed {{ listing['confirmed_count'] }} ·
+                Pickup arranged {{ listing['pickup_arranged_count'] }} · Completed {{ listing['completed_count'] }}
+              </p>
+              <a class="btn-secondary" href="{{ url_for('edit_listing', listing_id=listing['id']) }}">Manage listing</a>
             </div>
           </article>
         {% endfor %}
       </div>
     {% else %}
-      <p>You have not posted any harvest listings yet.</p>
+      <div class="empty-state">
+        <span class="empty-state-mark" aria-hidden="true">+</span>
+        <div>
+          <h3>Your first harvest starts here</h3>
+          <p>Post a crop with its quantity, price, district, and pickup details to help buyers find you.</p>
+          <a class="btn-primary" href="{{ url_for('new_listing') }}">Create your first listing</a>
+        </div>
+      </div>
     {% endif %}
   </section>
 
   <section class="dashboard-section">
-    <h2>Buyer Requests for Your Listings</h2>
+    <div class="section-heading">
+      <div>
+        <h2>Buyer Requests</h2>
+        <p class="muted-text">Review messages and confirm requests for your harvests.</p>
+      </div>
+      <span class="section-count">{{ stats['inquiry_count'] }}</span>
+    </div>
     {% if inquiries %}
       <div class="dashboard-table-wrap">
         <table class="dashboard-table">
           <thead>
-            <tr><th>Crop</th><th>Buyer</th><th>Contact</th><th>Requested</th><th>Message</th><th>Status</th><th>Received</th><th>Action</th></tr>
+            <tr><th>Crop</th><th>Buyer</th><th>Contact</th><th>Requested</th><th>Message</th><th>Status / next step</th><th>Received</th><th>Action</th></tr>
           </thead>
           <tbody>
             {% for inquiry in inquiries %}
@@ -46,13 +99,31 @@
                 <td>{{ inquiry['contact_phone'] }}</td>
                 <td>{{ inquiry['requested_kg'] }} kg</td>
                 <td>{{ inquiry['message'] or '—' }}</td>
-                <td>{{ inquiry['status'] }}</td>
-                <td>{{ inquiry['created_at'] }}</td>
+                <td>
+                  <strong>{{ inquiry['status'] }}</strong>
+                  {% if inquiry['status'] == 'Confirmed' %}
+                    <small>Arrange pickup, or undo before pickup.</small>
+                  {% elif inquiry['status'] == 'Pickup arranged' %}
+                    <small>Waiting for the buyer to confirm receipt.</small>
+                  {% elif inquiry['status'] == 'Completed' %}
+                    <small>Request complete.</small>
+                  {% endif %}
+                </td>
+                <td>{{ format_datetime(inquiry['created_at']) }}</td>
                 <td>
                   {% if inquiry['status'] == 'Pending' %}
                     <form method="post" action="{{ url_for('confirm_inquiry', inquiry_id=inquiry['id']) }}">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <button type="submit" class="btn-outline">Confirm</button>
+                    </form>
+                  {% elif inquiry['status'] == 'Confirmed' %}
+                    <form method="post" action="{{ url_for('undo_inquiry_confirmation', inquiry_id=inquiry['id']) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="btn-secondary">Undo confirmation</button>
+                    </form>
+                    <form method="post" action="{{ url_for('arrange_inquiry_pickup', inquiry_id=inquiry['id']) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="btn-primary">Arrange pickup</button>
                     </form>
                   {% endif %}
                 </td>
@@ -62,7 +133,13 @@
         </table>
       </div>
     {% else %}
-      <p>No buyer requests have arrived for your listings.</p>
+      <div class="empty-state empty-state-quiet">
+        <span class="empty-state-mark" aria-hidden="true">0</span>
+        <div>
+          <h3>No requests yet</h3>
+          <p>Buyer messages will appear here when someone responds to one of your available listings.</p>
+        </div>
+      </div>
     {% endif %}
   </section>
 {% endblock %}

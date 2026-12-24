@@ -3,15 +3,51 @@
 {% block title %}Buyer Dashboard — LankaHarvest{% endblock %}
 
 {% block content %}
-  <h1 class="page-title">Buyer Dashboard</h1>
-  <p><a class="btn-primary" href="{{ url_for('index') }}">Browse harvests</a></p>
-  <section>
-    <h2>Your Inquiries</h2>
+  <header class="dashboard-header">
+    <div>
+      <p class="eyebrow">BUYER WORKSPACE</p>
+      <h1 class="page-title">Welcome, {{ current_user()['display_name'] }}</h1>
+      <p class="muted-text">Keep track of the harvests you are interested in.</p>
+    </div>
+    <a class="btn-primary" href="{{ url_for('index') }}">Browse harvests</a>
+  </header>
+
+  <section class="stats-grid" aria-label="Buyer dashboard summary">
+    <article class="stat-card">
+      <span class="stat-label">Your requests</span>
+      <strong class="stat-value">{{ stats['inquiry_count'] }}</strong>
+      <span class="stat-caption">submitted inquiries</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Pending</span>
+      <strong class="stat-value">{{ stats['pending_count'] }}</strong>
+      <span class="stat-caption">awaiting a response</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">In progress</span>
+      <strong class="stat-value">{{ stats['confirmed_count'] }}</strong>
+      <span class="stat-caption">confirmed requests</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Requested quantity</span>
+      <strong class="stat-value">{{ stats['requested_kg_total']|round(1) }}</strong>
+      <span class="stat-caption">kg in your requests</span>
+    </article>
+  </section>
+
+  <section class="dashboard-section">
+    <div class="section-heading">
+      <div>
+        <h2>Your Inquiries</h2>
+        <p class="muted-text">Only your own requests and statuses are shown here.</p>
+      </div>
+      <span class="section-count">{{ stats['inquiry_count'] }}</span>
+    </div>
     {% if inquiries %}
       <div class="dashboard-table-wrap">
         <table class="dashboard-table">
           <thead>
-            <tr><th>Crop</th><th>District</th><th>Requested</th><th>Your message</th><th>Request status</th><th>Listing status</th><th>Sent</th></tr>
+            <tr><th>Crop</th><th>District</th><th>Requested</th><th>Your message</th><th>Request status / next step</th><th>Listing status</th><th>Sent</th><th>Action</th></tr>
           </thead>
           <tbody>
             {% for inquiry in inquiries %}
@@ -20,16 +56,44 @@
                 <td>{{ inquiry['district'] }}</td>
                 <td>{{ inquiry['requested_kg'] }} kg</td>
                 <td>{{ inquiry['message'] or '—' }}</td>
-                <td>{{ inquiry['status'] }}</td>
+                <td>
+                  <strong>{{ inquiry['status'] }}</strong>
+                  {% if inquiry['status'] == 'Confirmed' %}
+                    <small>The farmer will arrange pickup.</small>
+                  {% elif inquiry['status'] == 'Pickup arranged' %}
+                    <small>Confirm after you receive the produce.</small>
+                  {% elif inquiry['status'] == 'Completed' %}
+                    <small>Request complete.</small>
+                  {% endif %}
+                </td>
                 <td>{{ inquiry['listing_status'] }}</td>
-                <td>{{ inquiry['created_at'] }}</td>
+                <td>{{ format_datetime(inquiry['created_at']) }}</td>
+                <td>
+                  {% if inquiry['status'] == 'Pickup arranged' %}
+                    <form method="post" action="{{ url_for('complete_inquiry', inquiry_id=inquiry['id']) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="btn-primary">Confirm received</button>
+                    </form>
+                  {% elif inquiry['status'] == 'Completed' %}
+                    Done
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
               </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
     {% else %}
-      <p>You have not sent any inquiries yet.</p>
+      <div class="empty-state">
+        <span class="empty-state-mark" aria-hidden="true">+</span>
+        <div>
+          <h3>No inquiries yet</h3>
+          <p>Browse available harvests, open a listing, and send a request to start a conversation.</p>
+          <a class="btn-primary" href="{{ url_for('index') }}">Explore available harvests</a>
+        </div>
+      </div>
     {% endif %}
   </section>
 {% endblock %}

@@ -1,10 +1,13 @@
 import os
 import tempfile
 import hmac
+import mimetypes
 import re
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
+from decimal import Decimal
 from functools import wraps
+from io import BytesIO
 from uuid import uuid4
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -13,10 +16,12 @@ import pymysql
 from flask import (
     Flask,
     abort,
+    flash,
     g,
     redirect,
     render_template,
     request,
+    send_file,
     session,
     send_from_directory,
     url_for,
@@ -25,7 +30,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from database.database import get_connection
 
-# Resolve local upload storage relative to this application.
+# Locate legacy file uploads created before image bytes moved into MySQL.
 BASE_DIR = Path(__file__).resolve().parent
 if os.environ.get("VERCEL") == "1":
     UPLOAD_FOLDER = Path(tempfile.gettempdir()) / "lankaharvest-uploads"
@@ -130,7 +135,24 @@ def load_user_and_validate_csrf():
 
 @app.context_processor
 def inject_template_helpers():
-    return {"current_user": current_user, "csrf_token": lambda: session["csrf_token"]}
+    return {
+        "current_user": current_user,
+        "csrf_token": lambda: session["csrf_token"],
+        "format_datetime": format_datetime,
+    }
+
+
+def format_datetime(value):
+    if not value:
+        return "Date not available"
+    if isinstance(value, datetime):
+        parsed = value
+    else:
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            return str(value)
+    return parsed.strftime("%B %d, %Y at %I:%M %p")
 
 
 # Reuse one MySQL connection for the current application context.
@@ -150,6 +172,24 @@ def close_db(error=None):
 
 @app.route("/uploads/<path:filename>")
 def uploaded_file(filename):
+    image = get_db().execute(
+        """
+        SELECT image_data
+        FROM listings
+        WHERE image_filename = %s
+        LIMIT 1
+        """,
+        (filename,),
+    ).fetchone()
+    if image and image["image_data"]:
+        content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        return send_file(
+            BytesIO(bytes(image["image_data"])),
+            mimetype=content_type,
+            download_name=filename,
+            max_age=3600,
+        )
+
     return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
 
 
@@ -181,13 +221,11 @@ def validate_listing_image(upload):
 # Store uploads under generated names instead of trusting client filenames.
 def store_listing_image(upload, extension):
     if extension is None:
-        return None
+        return None, None
 
     filename = f"{uuid4().hex}{extension}"
-    upload_folder = Path(app.config["UPLOAD_FOLDER"])
-    upload_folder.mkdir(parents=True, exist_ok=True)
-    upload.save(upload_folder / filename)
-    return filename
+    upload.stream.seek(0)
+    return filename, upload.read()
 
 
 # Accept only generated basenames before removing a stored upload.
@@ -209,7 +247,12 @@ def index():
     district = request.args.get("district", "").strip()
     sort = request.args.get("sort", "newest").strip()
 
-    sql = "SELECT * FROM listings WHERE 1=1"
+    sql = """
+        SELECT id, farmer_id, farmer_name, contact_phone, crop_name, district,
+               quantity_kg, price_per_kg, notes, image_filename, status, created_at
+        FROM listings
+        WHERE 1=1
+    """
     params = []
 
     if q:
@@ -371,11 +414,15 @@ def farmer_dashboard():
     db = get_db()
     listings = db.execute(
         """
-        SELECT l.*,
+        SELECT l.id, l.farmer_id, l.farmer_name, l.contact_phone, l.crop_name,
+               l.district, l.quantity_kg, l.price_per_kg, l.notes,
+               l.image_filename, l.status, l.created_at,
                COUNT(i.id) AS inquiry_count,
                COALESCE(SUM(i.requested_kg), 0) AS requested_kg_total,
                COALESCE(SUM(i.status = 'Pending'), 0) AS pending_count,
-               COALESCE(SUM(i.status = 'Confirmed'), 0) AS confirmed_count
+               COALESCE(SUM(i.status = 'Confirmed'), 0) AS confirmed_count,
+               COALESCE(SUM(i.status = 'Pickup arranged'), 0) AS pickup_arranged_count,
+               COALESCE(SUM(i.status = 'Completed'), 0) AS completed_count
         FROM listings AS l
         LEFT JOIN inquiries AS i ON i.listing_id = l.id
         WHERE l.farmer_id = %s
@@ -394,8 +441,18 @@ def farmer_dashboard():
         """,
         (current_user()["id"],),
     ).fetchall()
+    stats = {
+        "listing_count": len(listings),
+        "available_count": sum(
+            listing["status"] == "Available" for listing in listings
+        ),
+        "inquiry_count": len(inquiries),
+        "requested_kg_total": sum(
+            float(inquiry["requested_kg"] or 0) for inquiry in inquiries
+        ),
+    }
     return render_template(
-        "farmer_dashboard.html", listings=listings, inquiries=inquiries
+        "farmer_dashboard.html", listings=listings, inquiries=inquiries, stats=stats
     )
 
 
@@ -412,7 +469,18 @@ def buyer_dashboard():
         """,
         (current_user()["id"],),
     ).fetchall()
-    return render_template("buyer_dashboard.html", inquiries=inquiries)
+    stats = {
+        "inquiry_count": len(inquiries),
+        "pending_count": sum(inquiry["status"] == "Pending" for inquiry in inquiries),
+        "confirmed_count": sum(
+            inquiry["status"] in {"Confirmed", "Pickup arranged"}
+            for inquiry in inquiries
+        ),
+        "requested_kg_total": sum(
+            float(inquiry["requested_kg"] or 0) for inquiry in inquiries
+        ),
+    }
+    return render_template("buyer_dashboard.html", inquiries=inquiries, stats=stats)
 
 
 # Validate and create a new harvest listing.
@@ -458,16 +526,19 @@ def new_listing():
             errors.append(image_error)
 
         if not errors:
-            image_filename = store_listing_image(image_upload, image_extension)
+            image_filename, image_data = store_listing_image(
+                image_upload, image_extension
+            )
             db = get_db()
             try:
                 db.execute(
                     """
                     INSERT INTO listings (
                         farmer_id, farmer_name, contact_phone, crop_name, district,
-                        quantity_kg, price_per_kg, status, notes, image_filename
+                        quantity_kg, price_per_kg, status, notes,
+                        image_filename, image_data
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, 'Available', %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, 'Available', %s, %s, %s)
                     """,
                     (
                         current_user()["id"],
@@ -479,21 +550,37 @@ def new_listing():
                         price_val,
                         form_data["notes"],
                         image_filename,
+                        image_data,
                     ),
                 )
                 db.commit()
             except pymysql.MySQLError:
-                remove_listing_image(image_filename)
                 raise
             return redirect(url_for("index"))
     return render_template("form.html", listing=None, form_data=form_data, errors=errors)
+
+
+app.add_url_rule(
+    "/farmer/post",
+    endpoint="farmer_post",
+    view_func=new_listing,
+    methods=["GET", "POST"],
+)
 
 
 # Show a listing and accept buyer inquiries for it.
 @app.route("/listing/<int:listing_id>", methods=["GET", "POST"])
 def listing_detail(listing_id):
     db = get_db()
-    listing = db.execute("SELECT * FROM listings WHERE id = %s", (listing_id,)).fetchone()
+    listing = db.execute(
+        """
+        SELECT id, farmer_id, farmer_name, contact_phone, crop_name, district,
+               quantity_kg, price_per_kg, notes, image_filename, status, created_at
+        FROM listings
+        WHERE id = %s
+        """,
+        (listing_id,),
+    ).fetchone()
     if listing is None:
         return "Harvest listing not found.", 404
 
@@ -564,33 +651,242 @@ def listing_detail(listing_id):
     )
 
 
-# Confirm a pending inquiry and return to its listing.
+# Reserve stock for a pending buyer inquiry.
 @app.route("/inquiry/<int:inquiry_id>/confirm", methods=["POST"])
 @role_required("Farmer")
 def confirm_inquiry(inquiry_id):
     db = get_db()
     inquiry = db.execute(
         """
-        SELECT i.id, i.listing_id
+        SELECT i.id, i.listing_id, i.requested_kg, i.status,
+               l.quantity_kg, l.status AS listing_status
         FROM inquiries AS i
         JOIN listings AS l ON l.id = i.listing_id
         WHERE i.id = %s AND l.farmer_id = %s
+        FOR UPDATE
         """,
         (inquiry_id, current_user()["id"]),
     ).fetchone()
     if inquiry is None:
+        db.rollback()
         return "Inquiry not found.", 404
+    if inquiry["status"] != "Pending":
+        db.rollback()
+        flash("Only pending requests can be confirmed.", "warning")
+        return redirect(url_for("listing_detail", listing_id=inquiry["listing_id"]))
+    if inquiry["listing_status"] != "Available":
+        db.rollback()
+        flash("This listing is not available for new confirmations.", "error")
+        return redirect(url_for("listing_detail", listing_id=inquiry["listing_id"]))
 
-    db.execute(
-        """
-        UPDATE inquiries
-        SET status = 'Confirmed'
-        WHERE id = %s AND status = 'Pending'
-        """,
-        (inquiry_id,),
+    remaining = Decimal(str(inquiry["quantity_kg"])) - Decimal(
+        str(inquiry["requested_kg"])
     )
-    db.commit()
+    if remaining < 0:
+        db.rollback()
+        flash(
+            "There is not enough unreserved quantity for this request. "
+            "Add available stock or contact the buyer before confirming.",
+            "error",
+        )
+        return redirect(url_for("listing_detail", listing_id=inquiry["listing_id"]))
+
+    next_listing_status = "Sold Out" if remaining == 0 else inquiry["listing_status"]
+    try:
+        listing_update = db.execute(
+            """
+            UPDATE listings
+            SET quantity_kg = %s, status = %s
+            WHERE id = %s AND farmer_id = %s
+              AND status = 'Available' AND quantity_kg >= %s
+            """,
+            (
+                float(remaining),
+                next_listing_status,
+                inquiry["listing_id"],
+                current_user()["id"],
+                inquiry["requested_kg"],
+            ),
+        )
+        if listing_update.rowcount != 1:
+            db.rollback()
+            flash(
+                "The available quantity changed. Refresh and review the request.",
+                "error",
+            )
+            return redirect(
+                url_for("listing_detail", listing_id=inquiry["listing_id"])
+            )
+        inquiry_update = db.execute(
+            """
+            UPDATE inquiries
+            SET status = 'Confirmed', stock_reserved = 1
+            WHERE id = %s AND status = 'Pending'
+            """,
+            (inquiry_id,),
+        )
+        if inquiry_update.rowcount != 1:
+            db.rollback()
+            flash(
+                "This request was already updated. Refresh to see its current status.",
+                "warning",
+            )
+            return redirect(
+                url_for("listing_detail", listing_id=inquiry["listing_id"])
+            )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    flash(
+        f"Request confirmed. {float(remaining):g} kg remains available; "
+        "arrange pickup when ready.",
+        "success",
+    )
     return redirect(url_for("listing_detail", listing_id=inquiry["listing_id"]))
+
+
+@app.route("/inquiry/<int:inquiry_id>/undo-confirmation", methods=["POST"])
+@role_required("Farmer")
+def undo_inquiry_confirmation(inquiry_id):
+    db = get_db()
+    inquiry = db.execute(
+        """
+        SELECT i.id, i.listing_id, i.requested_kg, i.status, i.stock_reserved
+        FROM inquiries AS i
+        JOIN listings AS l ON l.id = i.listing_id
+        WHERE i.id = %s AND l.farmer_id = %s
+        FOR UPDATE
+        """,
+        (inquiry_id, current_user()["id"]),
+    ).fetchone()
+    if inquiry is None:
+        db.rollback()
+        return "Inquiry not found.", 404
+    if inquiry["status"] != "Confirmed":
+        db.rollback()
+        flash("Confirmation can only be undone before pickup is arranged.", "warning")
+        return redirect(url_for("listing_detail", listing_id=inquiry["listing_id"]))
+
+    try:
+        if inquiry["stock_reserved"]:
+            db.execute(
+                """
+                UPDATE listings
+                SET status = CASE
+                        WHEN status = 'Sold Out' AND quantity_kg = 0
+                        THEN 'Available' ELSE status
+                    END,
+                    quantity_kg = quantity_kg + %s
+                WHERE id = %s AND farmer_id = %s
+                """,
+                (
+                    inquiry["requested_kg"],
+                    inquiry["listing_id"],
+                    current_user()["id"],
+                ),
+            )
+        db.execute(
+            """
+            UPDATE inquiries
+            SET status = 'Pending', stock_reserved = 0
+            WHERE id = %s AND status = 'Confirmed'
+            """,
+            (inquiry_id,),
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    flash("Confirmation undone; the request is pending again.", "success")
+    return redirect(url_for("listing_detail", listing_id=inquiry["listing_id"]))
+
+
+@app.route("/inquiry/<int:inquiry_id>/pickup-arranged", methods=["POST"])
+@role_required("Farmer")
+def arrange_inquiry_pickup(inquiry_id):
+    db = get_db()
+    inquiry = db.execute(
+        """
+        SELECT i.id, i.listing_id, i.status
+        FROM inquiries AS i
+        JOIN listings AS l ON l.id = i.listing_id
+        WHERE i.id = %s AND l.farmer_id = %s
+        FOR UPDATE
+        """,
+        (inquiry_id, current_user()["id"]),
+    ).fetchone()
+    if inquiry is None:
+        db.rollback()
+        return "Inquiry not found.", 404
+    if inquiry["status"] != "Confirmed":
+        db.rollback()
+        flash("Only confirmed requests can move to pickup.", "warning")
+        return redirect(url_for("listing_detail", listing_id=inquiry["listing_id"]))
+
+    try:
+        db.execute(
+            """
+            UPDATE inquiries
+            SET status = 'Pickup arranged'
+            WHERE id = %s AND status = 'Confirmed'
+            """,
+            (inquiry_id,),
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    flash(
+        "Pickup arranged. The buyer can confirm once the produce is received.",
+        "success",
+    )
+    return redirect(url_for("listing_detail", listing_id=inquiry["listing_id"]))
+
+
+@app.route("/inquiry/<int:inquiry_id>/complete", methods=["POST"])
+@role_required("Buyer")
+def complete_inquiry(inquiry_id):
+    db = get_db()
+    inquiry = db.execute(
+        """
+        SELECT id, listing_id, status
+        FROM inquiries
+        WHERE id = %s AND buyer_id = %s
+        FOR UPDATE
+        """,
+        (inquiry_id, current_user()["id"]),
+    ).fetchone()
+    if inquiry is None:
+        db.rollback()
+        return "Inquiry not found.", 404
+    if inquiry["status"] != "Pickup arranged":
+        db.rollback()
+        flash(
+            "You can complete a request after the farmer arranges pickup.",
+            "warning",
+        )
+        return redirect(url_for("buyer_dashboard"))
+
+    try:
+        db.execute(
+            """
+            UPDATE inquiries
+            SET status = 'Completed'
+            WHERE id = %s AND buyer_id = %s AND status = 'Pickup arranged'
+            """,
+            (inquiry_id, current_user()["id"]),
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    flash("Thanks for confirming receipt. This request is complete.", "success")
+    return redirect(url_for("buyer_dashboard"))
 
 
 # Validate and save changes to an existing listing.
@@ -599,7 +895,12 @@ def confirm_inquiry(inquiry_id):
 def edit_listing(listing_id):
     db = get_db()
     listing = db.execute(
-        "SELECT * FROM listings WHERE id = %s AND farmer_id = %s",
+        """
+        SELECT id, farmer_id, farmer_name, contact_phone, crop_name, district,
+               quantity_kg, price_per_kg, notes, image_filename, status, created_at
+        FROM listings
+        WHERE id = %s AND farmer_id = %s
+        """,
         (listing_id, current_user()["id"]),
     ).fetchone()
     if listing is None:
@@ -647,7 +948,9 @@ def edit_listing(listing_id):
             errors.append(image_error)
 
         if not errors:
-            image_filename = store_listing_image(image_upload, image_extension)
+            image_filename, image_data = store_listing_image(
+                image_upload, image_extension
+            )
             if image_filename is None:
                 image_filename = listing["image_filename"]
 
@@ -657,7 +960,8 @@ def edit_listing(listing_id):
                     UPDATE listings
                     SET crop_name = %s, district = %s,
                         quantity_kg = %s, price_per_kg = %s, status = %s, notes = %s,
-                        image_filename = %s
+                        image_filename = %s,
+                        image_data = COALESCE(%s, image_data)
                     WHERE id = %s AND farmer_id = %s
                     """,
                     (
@@ -668,6 +972,7 @@ def edit_listing(listing_id):
                         form_data["status"],
                         form_data["notes"],
                         image_filename,
+                        image_data,
                         listing_id,
                         current_user()["id"],
                     ),

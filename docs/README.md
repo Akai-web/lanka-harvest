@@ -60,8 +60,9 @@ Sri Lankan farmers and fresh-produce buyers often find it difficult to discover 
 - **Flexible sorting:** Sort listings by newest, quantity, or price.
 - **Farmer and Buyer accounts:** Register and sign in to separate role-specific dashboards.
 - **Owner-only listing management:** Farmers can create, edit, and delete only their own listings.
-- **Image uploads:** Attach a validated image to each listing.
+- **Persistent image uploads:** Validated photo bytes are stored in MySQL so Vercel function instances can serve them on later requests.
 - **Private buyer inquiries:** Only signed-in Buyers can send requests; request details are private to the listing Farmer and submitting Buyer.
+- **Inquiry lifecycle and stock reservation:** Farmer confirmation reserves the requested quantity; farmers can undo before pickup, arrange pickup, and buyers confirm completion.
 - **Inquiry management and stats:** Farmers see request details and per-listing inquiry totals.
 - **Responsive interface:** Use a custom HTML and CSS interface across desktop and mobile screens.
 - **Secure database access:** Connect to MySQL with environment-based configuration and TLS support.
@@ -122,6 +123,7 @@ lanka-harvest/
 │   ├── database.py              # MySQL connection, schema, and seed helpers
 │   ├── migrate_sqlite_to_mysql.py
 │   ├── migrate_accounts.py      # Account/ownership schema migration
+│   ├── migrate_listing_images.py # Persistent image BLOB column
 │   ├── assign_legacy_owners.py  # Explicit old-record mapping
 │   ├── legacy_ownership.example.csv
 │   └── seed_sample_data.py
@@ -202,6 +204,8 @@ SECRET_KEY=generate-a-long-random-secret
 ```powershell
 python .\database\database.py
 python .\database\migrate_accounts.py
+python .\database\migrate_listing_images.py
+python .\database\migrate_inquiry_workflow.py
 ```
 
 Then switch `docs/.env` to the restricted app account and start the application:
@@ -218,6 +222,8 @@ If PowerShell blocks virtual-environment activation:
 .\.venv\Scripts\python.exe -m pip install -r design\requirements.txt
 .\.venv\Scripts\python.exe database\database.py
 .\.venv\Scripts\python.exe database\migrate_accounts.py
+.\.venv\Scripts\python.exe database\migrate_listing_images.py
+.\.venv\Scripts\python.exe database\migrate_inquiry_workflow.py
 .\.venv\Scripts\python.exe app.py
 ```
 
@@ -236,7 +242,9 @@ To migrate the existing SQLite records to MySQL:
 python .\database\migrate_sqlite_to_mysql.py
 ```
 
-The migration preserves record IDs and refuses non-empty target tables. Afterward, run `python .\database\migrate_accounts.py` with DDL privileges to add accounts and nullable ownership columns.
+The migration preserves record IDs and refuses non-empty target tables. Afterward, run `python .\database\migrate_accounts.py`, `python .\database\migrate_listing_images.py`, and `python .\database\migrate_inquiry_workflow.py` with DDL privileges to add account ownership, persistent image storage, and stock reservation support.
+
+Pending inquiries do not reserve inventory. When the Farmer confirms one, the app locks the inquiry and listing rows, checks remaining quantity, and deducts the request in the same transaction. The new `stock_reserved` flag allows an undo to restore only inventory reserved by this workflow; existing confirmations remain unreserved until changed through the new workflow.
 
 ### Assigning existing records
 
@@ -277,7 +285,7 @@ These tests do not connect to Railway or alter a live database.
 For Vercel deployment:
 
 1. Create and connect a hosted MySQL database.
-2. Create the base tables, then run `database/migrate_accounts.py` with a DDL-capable connection before deploying the account features.
+2. Create the base tables, then run `database/migrate_accounts.py`, `database/migrate_listing_images.py`, and `database/migrate_inquiry_workflow.py` with a DDL-capable connection before deploying the account, image, and inquiry workflow features.
 3. Add these variables in Vercel:
    - `MYSQLHOST`
    - `MYSQLPORT`
@@ -290,7 +298,7 @@ For Vercel deployment:
    - `MYSQL_SSL_VERIFY`
    - `MYSQL_SSL_MODE`
 
-TLS verification is enabled by default. Uploaded images stored on Vercel require external persistent object storage because Vercel's filesystem is temporary.
+TLS verification is enabled by default. New listing photos are stored in the MySQL `listings.image_data` BLOB column, not Vercel's temporary filesystem. This avoids an additional storage service, but photos increase database storage and backup size. Images that were already lost from Vercel cannot be recovered and must be uploaded again.
 
 Vercel reads `requirements.txt` and `vercel.json` from the repository root. In the current worktree those files are under `design/` and `docs/`, respectively; restore them to the repository root before deploying if this layout is retained.
 
@@ -302,8 +310,10 @@ Vercel reads `requirements.txt` and `vercel.json` from the repository root. In t
 - `docs/.env`, the private legacy ownership CSV, and uploaded listing images should remain ignored by Git.
 - Passwords are stored as Werkzeug password hashes; sessions use an HttpOnly, SameSite cookie and CSRF tokens protect form submissions.
 - Route-level checks enforce account roles and listing ownership; hiding buttons in the interface is not the security boundary.
+- Inquiry transitions check the Farmer/Buyer owner and lock relevant rows while changing status and reserving inventory.
 - Database queries use parameterized values to reduce SQL-injection risk.
 - Uploaded images are checked by file extension and file signature.
+- New listing photos are stored in MySQL; old filesystem-only images are served only if their local files still exist.
 - Account recovery and email verification are not implemented yet.
 
 ---
@@ -315,12 +325,15 @@ This project has received AI-assisted development from the **Copillot agent**. A
 | File(s) | AI-assisted changes | Why |
 | :--- | :--- | :--- |
 | `docs/README.md` | Project presentation, role features, database/migration setup, security notes, and this disclosure. | Document expected use and deployment behavior. |
-| `app.py`, `templates/`, `static/css/style.css` | Registration/login, role dashboards, server-side permissions, inquiry privacy, and interface updates. | Separate Farmer/Buyer workflows and enforce ownership and privacy. |
+| `app.py`, `templates/`, `static/css/style.css` | Persistent image uploads, `/farmer/post` alias, phone visibility rules, readable dates, and dashboard summaries/empty states. | Keep listing photos available across Vercel invocations and improve privacy and usability. |
 | `database/migrate_accounts.py` | Account table and nullable owner-reference schema changes. | Prepare MySQL for authenticated accounts while preserving old records for explicit mapping. |
+| `database/migrate_listing_images.py` | Adds the nullable MySQL image BLOB column. | Make newly uploaded photos persistent across serverless invocations. |
+| `database/migrate_inquiry_workflow.py` | Adds a reservation marker for inquiry stock. | Support safe confirmation undo without restoring inventory from older, unreserved confirmations. |
+| `app.py`, inquiry dashboard/detail templates | Atomic stock reservation, confirmation undo, pickup arrangement, and buyer completion actions. | Prevent over-confirming limited harvest stock and give both sides clear follow-up steps. |
 | `database/assign_legacy_owners.py`, `database/legacy_ownership.example.csv` | Validated mapping of old listing and inquiry IDs to registered users. | Avoid guessing owners or exposing unmapped private requests. |
 | `database/database.py` | Base-table initializer no longer seeds implicitly. | Keep schema setup from silently populating tables before a guarded data migration. |
 | `docs/.env.example`, `.gitignore` | Configuration placeholders and ignores for local secrets/mapping data. | Keep credentials and owner mappings out of Git. |
-| `tests/test_role_access.py` | Mocked authentication, role, owner, privacy, and CSRF checks. | Verify key access boundaries without connecting to Railway. |
+| `tests/test_role_access.py` | Mocked authentication, ownership, privacy, image storage/serving, inquiry transitions, stock reservation/undo, dashboards, and schema migrations. | Verify these behaviors without connecting to Railway. |
 
 AI-generated or AI-assisted changes should be reviewed and tested by the project maintainer before production use. No real credentials should be added to this disclosure or committed to the repository.
 
@@ -332,7 +345,7 @@ AI-generated or AI-assisted changes should be reviewed and tested by the project
 - Saved searches and price alerts
 - District-based location maps
 - Sinhala and Tamil interface support
-- Persistent cloud image storage
+- Image storage optimization and CDN delivery for larger-scale use
 - Mobile application
 - Real-time inquiry notifications
 

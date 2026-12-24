@@ -24,6 +24,7 @@
             src="{{ url_for('uploaded_file', filename=listing['image_filename']) }}"
             alt="Photo of {{ listing['crop_name'] }}"
             class="detail-image"
+            loading="lazy"
           >
         {% else %}
           <span class="crop-placeholder-label">{{ listing['crop_name'] }}</span>
@@ -35,9 +36,13 @@
         <li><strong>District:</strong> {{ listing['district'] }}</li>
         <li><strong>Quantity:</strong> {{ listing['quantity_kg'] }} kg</li>
         <li><strong>Price:</strong> Rs. {{ listing['price_per_kg'] }}/kg</li>
-        <li><strong>Harvest Date:</strong> {{ listing['created_at'] }}</li>
+        <li><strong>Harvest Date:</strong> {{ format_datetime(listing['created_at']) }}</li>
         <li><strong>Farmer:</strong> {{ listing['farmer_name'] }}</li>
-        <li><strong>Contact:</strong> {{ listing['contact_phone'] }}</li>
+        {% if is_owner or (current_user() and current_user()['role'] == 'Buyer') %}
+          <li><strong>Contact:</strong> {{ listing['contact_phone'] }}</li>
+        {% elif not current_user() %}
+          <li><a href="{{ url_for('login', next=request.path) }}">Sign in as a Buyer to view the farmer's phone number.</a></li>
+        {% endif %}
         <li>
           <strong>Status:</strong>
           {% if listing['status'] == 'Available' %}
@@ -108,17 +113,14 @@
       <section class="card recent-inquiries-card">
         <h2 class="card-heading">Recent Inquiries ({{ inquiries|length }})</h2>
 
-        <!-- Pending requests can be confirmed here. -->
+        <!-- Farmers advance pending requests and arrange pickup after confirmation. -->
         {% if inquiries %}
           <ul class="inquiry-list">
             {% for inq in inquiries %}
               <li class="inquiry-item">
                 <span>{{ inq['buyer_name'] }} requested {{ inq['requested_kg'] }} kg -</span>
-                {% if inq['status'] == 'Confirmed' %}
-                  <strong class="status-available">{{ inq['status'] }}</strong>
-                {% else %}
-                  <strong class="status-pending">{{ inq['status'] }}</strong>
-                  {% if inq['status'] == 'Pending' %}
+                <strong class="{% if inq['status'] == 'Pending' %}status-pending{% else %}status-available{% endif %}">{{ inq['status'] }}</strong>
+                {% if inq['status'] == 'Pending' %}
                     <form
                       method="post"
                       action="{{ url_for('confirm_inquiry', inquiry_id=inq['id']) }}"
@@ -127,7 +129,19 @@
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <button type="submit" class="btn-outline">Confirm</button>
                     </form>
-                  {% endif %}
+                {% elif inq['status'] == 'Confirmed' %}
+                  <form method="post" action="{{ url_for('undo_inquiry_confirmation', inquiry_id=inq['id']) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn-secondary">Undo</button>
+                  </form>
+                  <form method="post" action="{{ url_for('arrange_inquiry_pickup', inquiry_id=inq['id']) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn-primary">Arrange pickup</button>
+                  </form>
+                {% elif inq['status'] == 'Pickup arranged' %}
+                  <small>Waiting for buyer to confirm receipt.</small>
+                {% elif inq['status'] == 'Completed' %}
+                  <small>Request complete.</small>
                 {% endif %}
               </li>
             {% endfor %}

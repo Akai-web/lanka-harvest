@@ -7,8 +7,8 @@ from dotenv import dotenv_values, load_dotenv
 from pymysql.cursors import DictCursor
 
 DOTENV_PATH = Path(__file__).resolve().parents[1] / "docs" / ".env"
-load_dotenv(DOTENV_PATH)
-DOTENV_VALUES = dotenv_values(DOTENV_PATH)
+load_dotenv(DOTENV_PATH, encoding="utf-8-sig")
+DOTENV_VALUES = dotenv_values(DOTENV_PATH, encoding="utf-8-sig")
 
 
 def _tls_setting(name):
