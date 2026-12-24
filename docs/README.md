@@ -8,9 +8,7 @@
   <strong>A fresh produce marketplace connecting Sri Lankan farmers and buyers.</strong>
 </p>
 
-<p align="center">
-  <a href="https://lanka-harvest.vercel.app/">Live demo</a>
-</p>
+**Project link:** [https://lanka-harvest.vercel.app/](https://lanka-harvest.vercel.app/)
 
 <p align="center">
   <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=20&pause=1200&color=22C55E&center=true&vCenter=true&repeat=true&width=760&lines=Discover+Fresh+Harvests;Compare+Local+Produce+Prices;Connect+Farmers+with+Buyers" alt="Animated Lanka Harvest banner" />
@@ -24,6 +22,8 @@
 </p>
 
 <p align="center">
+  <a href="#project-overview">Overview</a> •
+  <a href="#performance">Performance</a> •
   <a href="#problem-statement">Problem</a> •
   <a href="#participant-details">Participant</a> •
   <a href="#key-features">Features</a> •
@@ -35,6 +35,12 @@
 </p>
 
 <img src="https://capsule-render.vercel.app/api?type=rect&color=0:16a34a,50:22c55e,100:14532d&height=3&section=header" width="100%" />
+
+---
+
+## Project Overview
+
+Lanka Harvest is a web marketplace for Sri Lankan fresh produce. Farmers can publish harvest listings with crop, quantity, district, price, availability, and photos. Buyers can discover and compare listings, then send pickup inquiries. Role-specific accounts, private inquiry workflows, and stock reservation help farmers and buyers manage requests through pickup.
 
 ---
 
