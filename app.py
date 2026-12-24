@@ -1,18 +1,27 @@
 import os
 import tempfile
+import hmac
+import re
+import secrets
+from datetime import timedelta
+from functools import wraps
 from uuid import uuid4
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pymysql
 from flask import (
     Flask,
+    abort,
     g,
     redirect,
     render_template,
     request,
+    session,
     send_from_directory,
     url_for,
 )
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from database.database import get_connection
 
@@ -25,9 +34,104 @@ else:
 
 # Configure the Flask application and its session secret.
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-change-in-prod")
+secret_key = os.environ.get("SECRET_KEY")
+if os.environ.get("VERCEL") == "1" and not secret_key:
+    raise RuntimeError("Set SECRET_KEY in the Vercel project environment.")
+app.config["SECRET_KEY"] = secret_key or "local-development-only-secret"
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.environ.get("VERCEL") == "1"
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=7)
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+
+
+def current_user():
+    return getattr(g, "current_user", None)
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if current_user() is None:
+            next_path = request.full_path if request.query_string else request.path
+            return redirect(url_for("login", next=next_path))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def role_required(role):
+    def decorate(view):
+        @wraps(view)
+        def wrapped(*args, **kwargs):
+            user = current_user()
+            if user is None:
+                next_path = request.full_path if request.query_string else request.path
+                return redirect(url_for("login", next=next_path))
+            if user["role"] != role:
+                abort(403)
+            return view(*args, **kwargs)
+
+        return wrapped
+
+    return decorate
+
+
+def _safe_next_path(value):
+    if not value:
+        return None
+    parsed = urlsplit(value)
+    if (
+        parsed.scheme
+        or parsed.netloc
+        or not value.startswith("/")
+        or value.startswith("//")
+        or "\\" in value
+    ):
+        return None
+    return value
+
+
+def _valid_email(value):
+    return bool(
+        value
+        and len(value) <= 254
+        and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value)
+    )
+
+
+@app.before_request
+def load_user_and_validate_csrf():
+    g.current_user = None
+    account_id = session.get("account_id")
+    if account_id is not None:
+        g.current_user = get_db().execute(
+            """
+            SELECT id, email, role, display_name, contact_phone
+            FROM accounts
+            WHERE id = %s
+            """,
+            (account_id,),
+        ).fetchone()
+        if g.current_user is None:
+            session.clear()
+
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_urlsafe(32)
+
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        supplied = request.form.get("csrf_token") or request.headers.get(
+            "X-CSRF-Token", ""
+        )
+        if not hmac.compare_digest(session["csrf_token"], supplied):
+            abort(400, description="Invalid or missing CSRF token.")
+
+
+@app.context_processor
+def inject_template_helpers():
+    return {"current_user": current_user, "csrf_token": lambda: session["csrf_token"]}
+
 
 # Reuse one MySQL connection for the current application context.
 def get_db():
@@ -138,16 +242,188 @@ def index():
     )
 
 
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    errors = []
+    form_data = {}
+
+    if request.method == "POST":
+        form_data = {
+            "display_name": request.form.get("display_name", "").strip(),
+            "email": request.form.get("email", "").strip().lower(),
+            "contact_phone": request.form.get("contact_phone", "").strip(),
+            "role": request.form.get("role", "").strip(),
+        }
+        password = request.form.get("password", "")
+
+        if not form_data["display_name"]:
+            errors.append("Name is required.")
+        elif len(form_data["display_name"]) > 255:
+            errors.append("Name must be 255 characters or fewer.")
+        if not _valid_email(form_data["email"]):
+            errors.append("Enter a valid email address.")
+        if not form_data["contact_phone"]:
+            errors.append("Contact phone is required.")
+        elif len(form_data["contact_phone"]) > 50:
+            errors.append("Contact phone must be 50 characters or fewer.")
+        if form_data["role"] not in {"Farmer", "Buyer"}:
+            errors.append("Choose Farmer or Buyer as your account type.")
+        if len(password) < 12 or len(password) > 1024:
+            errors.append("Password must be between 12 and 1024 characters.")
+
+        if not errors:
+            db = get_db()
+            try:
+                db.execute(
+                    """
+                    INSERT INTO accounts (
+                        email, password_hash, role, display_name, contact_phone
+                    )
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (
+                        form_data["email"],
+                        generate_password_hash(password),
+                        form_data["role"],
+                        form_data["display_name"],
+                        form_data["contact_phone"],
+                    ),
+                )
+                db.commit()
+            except pymysql.err.IntegrityError as error:
+                db.rollback()
+                if error.args and error.args[0] == 1062:
+                    errors.append("An account with that email already exists.")
+                else:
+                    raise
+            else:
+                account = db.execute(
+                    "SELECT id FROM accounts WHERE email = %s",
+                    (form_data["email"],),
+                ).fetchone()
+                session.clear()
+                session["account_id"] = account["id"]
+                session["csrf_token"] = secrets.token_urlsafe(32)
+                session.permanent = True
+                return redirect(url_for("dashboard"))
+
+    return render_template("auth.html", mode="register", errors=errors, form_data=form_data)
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    errors = []
+    email = ""
+    next_path = _safe_next_path(request.values.get("next"))
+
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        account = get_db().execute(
+            "SELECT id, password_hash FROM accounts WHERE email = %s",
+            (email,),
+        ).fetchone()
+        if (
+            account is None
+            or len(password) > 1024
+            or not check_password_hash(account["password_hash"], password)
+        ):
+            errors.append("Email or password is incorrect.")
+        else:
+            session.clear()
+            session["account_id"] = account["id"]
+            session["csrf_token"] = secrets.token_urlsafe(32)
+            session.permanent = True
+            return redirect(next_path or url_for("dashboard"))
+
+    return render_template(
+        "auth.html",
+        mode="login",
+        errors=errors,
+        form_data={},
+        email=email,
+        next_path=next_path or "",
+    )
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    if current_user() is None:
+        return redirect(url_for("index"))
+    session.clear()
+    return redirect(url_for("index"))
+
+
+@app.route("/dashboard")
+@login_required
+def dashboard():
+    endpoint = (
+        "farmer_dashboard"
+        if current_user()["role"] == "Farmer"
+        else "buyer_dashboard"
+    )
+    return redirect(url_for(endpoint))
+
+
+@app.route("/farmer/dashboard")
+@role_required("Farmer")
+def farmer_dashboard():
+    db = get_db()
+    listings = db.execute(
+        """
+        SELECT l.*,
+               COUNT(i.id) AS inquiry_count,
+               COALESCE(SUM(i.requested_kg), 0) AS requested_kg_total,
+               COALESCE(SUM(i.status = 'Pending'), 0) AS pending_count,
+               COALESCE(SUM(i.status = 'Confirmed'), 0) AS confirmed_count
+        FROM listings AS l
+        LEFT JOIN inquiries AS i ON i.listing_id = l.id
+        WHERE l.farmer_id = %s
+        GROUP BY l.id
+        ORDER BY l.id DESC
+        """,
+        (current_user()["id"],),
+    ).fetchall()
+    inquiries = db.execute(
+        """
+        SELECT i.*, l.crop_name, l.district
+        FROM inquiries AS i
+        JOIN listings AS l ON l.id = i.listing_id
+        WHERE l.farmer_id = %s
+        ORDER BY i.id DESC
+        """,
+        (current_user()["id"],),
+    ).fetchall()
+    return render_template(
+        "farmer_dashboard.html", listings=listings, inquiries=inquiries
+    )
+
+
+@app.route("/buyer/dashboard")
+@role_required("Buyer")
+def buyer_dashboard():
+    inquiries = get_db().execute(
+        """
+        SELECT i.*, l.crop_name, l.district, l.status AS listing_status
+        FROM inquiries AS i
+        JOIN listings AS l ON l.id = i.listing_id
+        WHERE i.buyer_id = %s
+        ORDER BY i.id DESC
+        """,
+        (current_user()["id"],),
+    ).fetchall()
+    return render_template("buyer_dashboard.html", inquiries=inquiries)
+
+
 # Validate and create a new harvest listing.
 @app.route("/new", methods=["GET", "POST"])
+@role_required("Farmer")
 def new_listing():
     errors = []
     form_data = {}
 
     if request.method == "POST":
         form_data = {
-            "farmer_name": request.form.get("farmer_name", "").strip(),
-            "contact_phone": request.form.get("contact_phone", "").strip(),
             "crop_name": request.form.get("crop_name", "").strip(),
             "district": request.form.get("district", "").strip(),
             "quantity_kg": request.form.get("quantity_kg", "").strip(),
@@ -155,10 +431,6 @@ def new_listing():
             "notes": request.form.get("notes", "").strip(),
         }
 
-        if not form_data["farmer_name"]:
-            errors.append("Farmer full name is required.")
-        if not form_data["contact_phone"]:
-            errors.append("Contact phone number is required.")    
         if not form_data["crop_name"]:
             errors.append("Crop or produce name is required.")    
         if not form_data["district"]:
@@ -192,14 +464,15 @@ def new_listing():
                 db.execute(
                     """
                     INSERT INTO listings (
-                        farmer_name, contact_phone, crop_name, district,
+                        farmer_id, farmer_name, contact_phone, crop_name, district,
                         quantity_kg, price_per_kg, status, notes, image_filename
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, 'Available', %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, 'Available', %s, %s)
                     """,
                     (
-                        form_data["farmer_name"],
-                        form_data["contact_phone"],
+                        current_user()["id"],
+                        current_user()["display_name"],
+                        current_user()["contact_phone"],
                         form_data["crop_name"],
                         form_data["district"],
                         qty_val,
@@ -228,17 +501,18 @@ def listing_detail(listing_id):
     inquiry_data = {}
 
     if request.method == "POST":
+        if current_user() is None or current_user()["role"] != "Buyer":
+            if current_user() is not None:
+                abort(403)
+            next_path = request.full_path if request.query_string else request.path
+            return redirect(url_for("login", next=next_path))
+        if listing["status"] != "Available" or listing["farmer_id"] is None:
+            abort(409, description="This listing is not accepting inquiries.")
+
         inquiry_data = {
-            "buyer_name": request.form.get("buyer_name", "").strip(),
-            "contact_phone": request.form.get("contact_phone", "").strip(),
             "requested_kg": request.form.get("requested_kg", "").strip(),
             "message": request.form.get("message", "").strip(),
         }
-
-        if not inquiry_data["buyer_name"]:
-            inquiry_errors.append("Buyer name is required.")
-        if not inquiry_data["contact_phone"]:
-            inquiry_errors.append("Contact phone is required.")    
 
         req_kg_val = None
         try:
@@ -252,29 +526,39 @@ def listing_detail(listing_id):
             db.execute(
                 """
                 INSERT INTO inquiries (
-                    listing_id, buyer_name, contact_phone, requested_kg, message, status
+                    listing_id, buyer_id, buyer_name, contact_phone,
+                    requested_kg, message, status
                 )
-                VALUES (%s, %s, %s, %s, %s, 'Pending')
+                VALUES (%s, %s, %s, %s, %s, %s, 'Pending')
                 """,
                 (
                     listing_id,
-                    inquiry_data["buyer_name"],
-                    inquiry_data["contact_phone"],
+                    current_user()["id"],
+                    current_user()["display_name"],
+                    current_user()["contact_phone"],
                     req_kg_val,
                     inquiry_data["message"],
                 ),
             )
             db.commit()                     
             return redirect(url_for("listing_detail", listing_id=listing_id))
-    inquiries = db.execute(
-        "SELECT * FROM inquiries WHERE listing_id = %s ORDER BY id DESC",
-        (listing_id,),
-    ).fetchall()
+    is_owner = (
+        current_user() is not None
+        and current_user()["role"] == "Farmer"
+        and current_user()["id"] == listing["farmer_id"]
+    )
+    inquiries = []
+    if is_owner:
+        inquiries = db.execute(
+            "SELECT * FROM inquiries WHERE listing_id = %s ORDER BY id DESC",
+            (listing_id,),
+        ).fetchall()
 
     return render_template(
         "detail.html",
         listing=listing,
         inquiries=inquiries,
+        is_owner=is_owner,
         inquiry_errors=inquiry_errors,
         inquiry_data=inquiry_data,
     )
@@ -282,16 +566,27 @@ def listing_detail(listing_id):
 
 # Confirm a pending inquiry and return to its listing.
 @app.route("/inquiry/<int:inquiry_id>/confirm", methods=["POST"])
+@role_required("Farmer")
 def confirm_inquiry(inquiry_id):
     db = get_db()
     inquiry = db.execute(
-        "SELECT id, listing_id FROM inquiries WHERE id = %s", (inquiry_id,)
+        """
+        SELECT i.id, i.listing_id
+        FROM inquiries AS i
+        JOIN listings AS l ON l.id = i.listing_id
+        WHERE i.id = %s AND l.farmer_id = %s
+        """,
+        (inquiry_id, current_user()["id"]),
     ).fetchone()
     if inquiry is None:
         return "Inquiry not found.", 404
 
     db.execute(
-        "UPDATE inquiries SET status = 'Confirmed' WHERE id = %s AND status = 'Pending'",
+        """
+        UPDATE inquiries
+        SET status = 'Confirmed'
+        WHERE id = %s AND status = 'Pending'
+        """,
         (inquiry_id,),
     )
     db.commit()
@@ -300,9 +595,13 @@ def confirm_inquiry(inquiry_id):
 
 # Validate and save changes to an existing listing.
 @app.route("/listing/<int:listing_id>/edit", methods=["GET", "POST"])
+@role_required("Farmer")
 def edit_listing(listing_id):
     db = get_db()
-    listing = db.execute("SELECT * FROM listings WHERE id = %s", (listing_id,)).fetchone()
+    listing = db.execute(
+        "SELECT * FROM listings WHERE id = %s AND farmer_id = %s",
+        (listing_id, current_user()["id"]),
+    ).fetchone()
     if listing is None:
         return "Harvest listing not found.", 404
 
@@ -311,8 +610,6 @@ def edit_listing(listing_id):
 
     if request.method == "POST":
         form_data = {
-            "farmer_name": request.form.get("farmer_name", "").strip(),
-            "contact_phone": request.form.get("contact_phone", "").strip(),
             "crop_name": request.form.get("crop_name", "").strip(),
             "district": request.form.get("district", "").strip(),
             "quantity_kg": request.form.get("quantity_kg", "").strip(),
@@ -321,10 +618,6 @@ def edit_listing(listing_id):
             "notes": request.form.get("notes", "").strip(),
         }
 
-        if not form_data["farmer_name"]:
-            errors.append("Farmer full name is required.")
-        if not form_data["contact_phone"]:
-            errors.append("Contact phone number is required.")    
         if not form_data["crop_name"]:
             errors.append("Crop or produce name is required.")
         if not form_data["district"]:
@@ -362,14 +655,12 @@ def edit_listing(listing_id):
                 db.execute(
                     """
                     UPDATE listings
-                    SET farmer_name = %s, contact_phone = %s, crop_name = %s, district = %s,
+                    SET crop_name = %s, district = %s,
                         quantity_kg = %s, price_per_kg = %s, status = %s, notes = %s,
                         image_filename = %s
-                    WHERE id = %s
+                    WHERE id = %s AND farmer_id = %s
                     """,
                     (
-                        form_data["farmer_name"],
-                        form_data["contact_phone"],
                         form_data["crop_name"],
                         form_data["district"],
                         qty_val,
@@ -378,6 +669,7 @@ def edit_listing(listing_id):
                         form_data["notes"],
                         image_filename,
                         listing_id,
+                        current_user()["id"],
                     ),
                 )
                 db.commit()
@@ -394,10 +686,15 @@ def edit_listing(listing_id):
 
 # Remove a listing and its related inquiries.
 @app.route("/listing/<int:listing_id>/delete", methods=["POST"])
+@role_required("Farmer")
 def delete_listing(listing_id):
     db = get_db()
     listing = db.execute(
-        "SELECT id, image_filename FROM listings WHERE id = %s", (listing_id,)
+        """
+        SELECT id, image_filename FROM listings
+        WHERE id = %s AND farmer_id = %s
+        """,
+        (listing_id, current_user()["id"]),
     ).fetchone()
     if listing is None:
         return "Harvest listing not found.", 404

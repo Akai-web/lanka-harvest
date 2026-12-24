@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block title %}Farmer Dashboard — LankaHarvest{% endblock %}
+
+{% block content %}
+  <h1 class="page-title">Farmer Dashboard</h1>
+  <p><a class="btn-primary" href="{{ url_for('new_listing') }}">+ Post a harvest</a></p>
+
+  <section>
+    <h2>Your Listings</h2>
+    {% if listings %}
+      <div class="cards-grid">
+        {% for listing in listings %}
+          <article class="crop-card dashboard-card">
+            <div class="crop-card-body">
+              <h3 class="crop-title">
+                <a href="{{ url_for('listing_detail', listing_id=listing['id']) }}">{{ listing['crop_name'] }} — {{ listing['district'] }}</a>
+              </h3>
+              <p>Status: {{ listing['status'] }}</p>
+              <p>Inquiries: {{ listing['inquiry_count'] }}</p>
+              <p>Total requested: {{ listing['requested_kg_total'] }} kg</p>
+              <p>Pending: {{ listing['pending_count'] }} · Confirmed: {{ listing['confirmed_count'] }}</p>
+              <a class="btn-secondary" href="{{ url_for('edit_listing', listing_id=listing['id']) }}">Edit listing</a>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p>You have not posted any harvest listings yet.</p>
+    {% endif %}
+  </section>
+
+  <section class="dashboard-section">
+    <h2>Buyer Requests for Your Listings</h2>
+    {% if inquiries %}
+      <div class="dashboard-table-wrap">
+        <table class="dashboard-table">
+          <thead>
+            <tr><th>Crop</th><th>Buyer</th><th>Contact</th><th>Requested</th><th>Message</th><th>Status</th><th>Received</th><th>Action</th></tr>
+          </thead>
+          <tbody>
+            {% for inquiry in inquiries %}
+              <tr>
+                <td>{{ inquiry['crop_name'] }} ({{ inquiry['district'] }})</td>
+                <td>{{ inquiry['buyer_name'] }}</td>
+                <td>{{ inquiry['contact_phone'] }}</td>
+                <td>{{ inquiry['requested_kg'] }} kg</td>
+                <td>{{ inquiry['message'] or '—' }}</td>
+                <td>{{ inquiry['status'] }}</td>
+                <td>{{ inquiry['created_at'] }}</td>
+                <td>
+                  {% if inquiry['status'] == 'Pending' %}
+                    <form method="post" action="{{ url_for('confirm_inquiry', inquiry_id=inquiry['id']) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="btn-outline">Confirm</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>No buyer requests have arrived for your listings.</p>
+    {% endif %}
+  </section>
+{% endblock %}

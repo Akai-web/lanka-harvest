@@ -49,6 +49,55 @@ body {
     gap: 12px;
 }
 
+.account-nav {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.account-nav form {
+    margin: 0;
+}
+
+.account-nav a {
+    color: var(--green-primary);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.account-nav .btn-primary {
+    color: var(--bg-surface);
+}
+
+.dashboard-section {
+    margin-top: 32px;
+}
+
+.dashboard-table-wrap {
+    overflow-x: auto;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+}
+
+.dashboard-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 720px;
+}
+
+.dashboard-table th,
+.dashboard-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-light);
+    text-align: left;
+    vertical-align: top;
+}
+
+.dashboard-table th {
+    background: #F1F5F9;
+}
+
 /* ===== Shared button styles ===== */
 .btn-primary {
     display: inline-block;
@@ -456,6 +505,11 @@ body {
     .cards-grid,
     .detail-grid {
         grid-template-columns: 1fr;
+    }
+
+    .account-nav {
+        flex-wrap: wrap;
+        justify-content: flex-end;
     }
 
     .form-row-two {

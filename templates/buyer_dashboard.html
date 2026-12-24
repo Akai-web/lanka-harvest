@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Buyer Dashboard — LankaHarvest{% endblock %}
+
+{% block content %}
+  <h1 class="page-title">Buyer Dashboard</h1>
+  <p><a class="btn-primary" href="{{ url_for('index') }}">Browse harvests</a></p>
+  <section>
+    <h2>Your Inquiries</h2>
+    {% if inquiries %}
+      <div class="dashboard-table-wrap">
+        <table class="dashboard-table">
+          <thead>
+            <tr><th>Crop</th><th>District</th><th>Requested</th><th>Your message</th><th>Request status</th><th>Listing status</th><th>Sent</th></tr>
+          </thead>
+          <tbody>
+            {% for inquiry in inquiries %}
+              <tr>
+                <td><a href="{{ url_for('listing_detail', listing_id=inquiry['listing_id']) }}">{{ inquiry['crop_name'] }}</a></td>
+                <td>{{ inquiry['district'] }}</td>
+                <td>{{ inquiry['requested_kg'] }} kg</td>
+                <td>{{ inquiry['message'] or '—' }}</td>
+                <td>{{ inquiry['status'] }}</td>
+                <td>{{ inquiry['listing_status'] }}</td>
+                <td>{{ inquiry['created_at'] }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>You have not sent any inquiries yet.</p>
+    {% endif %}
+  </section>
+{% endblock %}

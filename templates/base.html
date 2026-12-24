@@ -21,11 +21,34 @@
           >
           <span class="brand-name">LankaHarvest</span>
         </a>
-        <a href="{{ url_for('new_listing') }}" class="btn-primary">+ Post Harvest</a>
+        <nav class="account-nav" aria-label="Account navigation">
+          {% if current_user() %}
+            {% if current_user()['role'] == 'Farmer' %}
+              <a href="{{ url_for('farmer_dashboard') }}">Farmer dashboard</a>
+              <a href="{{ url_for('new_listing') }}" class="btn-primary">+ Post Harvest</a>
+            {% else %}
+              <a href="{{ url_for('buyer_dashboard') }}">Buyer dashboard</a>
+            {% endif %}
+            <form method="post" action="{{ url_for('logout') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn-secondary">Sign out</button>
+            </form>
+          {% else %}
+            <a href="{{ url_for('login') }}">Sign in</a>
+            <a href="{{ url_for('register') }}" class="btn-primary">Create account</a>
+          {% endif %}
+        </nav>
       </div>
     </header>
     <!-- Page-specific content -->
     <main class="container main-content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <p class="alert-{{ category }}" role="status">{{ message }}</p>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
       {% block content %}{% endblock %}
     </main>
   </body>

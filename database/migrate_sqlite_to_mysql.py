@@ -1,6 +1,10 @@
 import sqlite3
 from pathlib import Path
+import sys
 from urllib.parse import quote
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from database.database import get_connection
 

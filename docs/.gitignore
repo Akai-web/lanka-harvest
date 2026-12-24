@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+.env
+database/legacy_ownership.csv
+*.db
+*.sqlite
+static/uploads/*
+!static/uploads/.gitkeep

@@ -51,43 +51,27 @@
         {% endif %}
       </ul>
 
-      <div class="detail-actions">
-        <a href="{{ url_for('edit_listing', listing_id=listing['id']) }}" class="btn-secondary">Edit Listing</a>
-        <form method="post" action="{{ url_for('delete_listing', listing_id=listing['id']) }}" class="inline-form">
-          <button type="submit" class="btn-danger">Delete Listing</button>
-        </form>
-      </div>
+      {% if is_owner %}
+        <div class="detail-actions">
+          <a href="{{ url_for('edit_listing', listing_id=listing['id']) }}" class="btn-secondary">Edit Listing</a>
+          <form method="post" action="{{ url_for('delete_listing', listing_id=listing['id']) }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn-danger">Delete Listing</button>
+          </form>
+        </div>
+      {% endif %}
     </section>
 
     <div class="detail-right-col">
+      {% if current_user() and current_user()['role'] == 'Buyer' and listing['status'] == 'Available' and listing['farmer_id'] %}
       <section class="card inquiry-card">
         <h2 class="card-heading">Send Buyer Inquiry</h2>
 
-        <!-- Buyer contact and pickup request details. -->
+        <p class="muted-text">
+          Sending as {{ current_user()['display_name'] }} · {{ current_user()['contact_phone'] }}
+        </p>
         <form method="post" action="{{ url_for('listing_detail', listing_id=listing['id']) }}" class="inquiry-form">
-          <div class="field-group">
-            <label for="buyer_name" class="field-label">Buyer Name</label>
-            <input
-              id="buyer_name"
-              name="buyer_name"
-              type="text"
-              class="input-control"
-              value="{{ inquiry_data.get('buyer_name', '') }}"
-              required
-            >
-          </div>
-
-          <div class="field-group">
-            <label for="contact_phone" class="field-label">Contact Phone</label>
-            <input
-              id="contact_phone"
-              name="contact_phone"
-              type="text"
-              class="input-control"
-              value="{{ inquiry_data.get('contact_phone', '') }}"
-              required
-            >
-          </div>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
           <div class="field-group">
             <label for="requested_kg" class="field-label">Requested Quantity (kg)</label>
@@ -116,7 +100,11 @@
           <button type="submit" class="btn-amber btn-full">Submit Inquiry</button>
         </form>
       </section>
+      {% elif not current_user() and listing['status'] == 'Available' and listing['farmer_id'] %}
+        <p><a href="{{ url_for('login', next=request.path) }}">Sign in as a Buyer to send an inquiry.</a></p>
+      {% endif %}
 
+      {% if is_owner %}
       <section class="card recent-inquiries-card">
         <h2 class="card-heading">Recent Inquiries ({{ inquiries|length }})</h2>
 
@@ -136,6 +124,7 @@
                       action="{{ url_for('confirm_inquiry', inquiry_id=inq['id']) }}"
                       class="inline-form"
                     >
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <button type="submit" class="btn-outline">Confirm</button>
                     </form>
                   {% endif %}
@@ -147,6 +136,7 @@
           <p class="muted-text">No inquiries yet for this harvest batch.</p>
         {% endif %}
       </section>
+      {% endif %}
     </div>
   </div>
 {% endblock %}

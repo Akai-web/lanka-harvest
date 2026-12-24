@@ -6,7 +6,7 @@ import pymysql
 from dotenv import dotenv_values, load_dotenv
 from pymysql.cursors import DictCursor
 
-DOTENV_PATH = Path(__file__).resolve().with_name(".env")
+DOTENV_PATH = Path(__file__).resolve().parents[1] / "docs" / ".env"
 load_dotenv(DOTENV_PATH)
 DOTENV_VALUES = dotenv_values(DOTENV_PATH)
 
@@ -256,5 +256,4 @@ def seed_db():
 
 if __name__ == "__main__":
     init_db()
-    seed_db()
-    print("MySQL database initialized and seeded successfully.")
+    print("MySQL tables initialized. Use seed_sample_data.py to add demo records.")

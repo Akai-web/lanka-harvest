@@ -25,33 +25,10 @@
 
     <!-- Harvest listing details -->
     <form method="post" enctype="multipart/form-data" class="harvest-form">
-      <!-- Farmer contact details -->
-      <div class="field-group">
-        <label for="farmer_name" class="field_label">Farmer Full Name</label>
-        <input 
-        id="farmer_name"
-        name="farmer_name"
-        type="text"
-        class="input-control"
-        placeholder="e.g., Sunil Perera"
-        value="{{ form_data.get('farmer_name', '') }}"
-        required
-        >
-      </div>
-
-      <!-- Crop and district details -->
-      <div class="field-group">
-        <label for="contact_phone" class="field_label">Contact Phone Number</label>
-        <input 
-        id="contact_phone"
-        name="contact_phone"
-        type="text"
-        class="input-control"
-        placeholder="e.g., 077 123 4567"
-        value="{{ form_data.get('contact_phone', '') }}"
-        required
-        >
-      </div>
+      <p class="muted-text">
+        Listing contact: {{ current_user()['display_name'] }} · {{ current_user()['contact_phone'] }}
+      </p>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
       <div class="field-group">
         <label for="crop_name" class="field_label">Crop / Produce Name</label>
@@ -143,7 +120,7 @@
           <label for="status" class="field-label">Listing Status</label>
           <select name="status" id="status" class="input-control">
             <option value="Available" {% if form_data.get('status') == 'Available' %}selected{% endif %}>Available</option>
-            <option value="Sold Out" {% if form_data.get('status') == 'SoldOut' %}selected{% endif %}>Sold Out</option>
+            <option value="Sold Out" {% if form_data.get('status') == 'Sold Out' %}selected{% endif %}>Sold Out</option>
           </select>
         </div>
       {% endif %}  

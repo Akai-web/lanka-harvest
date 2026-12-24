@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}{% if mode == 'register' %}Create Account{% else %}Sign In{% endif %} — LankaHarvest{% endblock %}
+
+{% block content %}
+  <section class="form-wrapper">
+    <h1 class="form-title">{% if mode == 'register' %}Create your account{% else %}Sign in{% endif %}</h1>
+
+    {% if errors %}
+      <div class="alert-error" role="alert">
+        <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+
+    <form method="post" class="harvest-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if mode == 'register' %}
+        <div class="field-group">
+          <label for="display_name" class="field-label">Full name</label>
+          <input id="display_name" name="display_name" type="text" class="input-control" maxlength="255" required value="{{ form_data.get('display_name', '') }}">
+        </div>
+        <div class="field-group">
+          <label for="contact_phone" class="field-label">Contact phone</label>
+          <input id="contact_phone" name="contact_phone" type="tel" class="input-control" maxlength="50" required value="{{ form_data.get('contact_phone', '') }}">
+        </div>
+        <div class="field-group">
+          <label for="role" class="field-label">Account type</label>
+          <select id="role" name="role" class="input-control" required>
+            <option value="">Choose account type</option>
+            <option value="Farmer" {% if form_data.get('role') == 'Farmer' %}selected{% endif %}>Farmer</option>
+            <option value="Buyer" {% if form_data.get('role') == 'Buyer' %}selected{% endif %}>Buyer</option>
+          </select>
+        </div>
+      {% endif %}
+      <div class="field-group">
+        <label for="email" class="field-label">Email</label>
+        <input id="email" name="email" type="email" class="input-control" maxlength="254" required value="{{ form_data.get('email', email|default('')) }}">
+      </div>
+      <div class="field-group">
+        <label for="password" class="field-label">Password</label>
+        <input id="password" name="password" type="password" class="input-control" maxlength="1024" {% if mode == 'register' %}minlength="12"{% endif %} required autocomplete="{% if mode == 'register' %}new-password{% else %}current-password{% endif %}">
+        {% if mode == 'register' %}<p class="muted-text">Use at least 12 characters.</p>{% endif %}
+      </div>
+      {% if next_path %}<input type="hidden" name="next" value="{{ next_path }}">{% endif %}
+      <button type="submit" class="btn-primary">{% if mode == 'register' %}Create account{% else %}Sign in{% endif %}</button>
+    </form>
+
+    <p class="muted-text">
+      {% if mode == 'register' %}
+        Already have an account? <a href="{{ url_for('login') }}">Sign in</a>.
+      {% else %}
+        New to LankaHarvest? <a href="{{ url_for('register') }}">Create an account</a>.
+      {% endif %}
+    </p>
+  </section>
+{% endblock %}
