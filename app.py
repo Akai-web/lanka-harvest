@@ -142,6 +142,32 @@ def inject_template_helpers():
     }
 
 
+@app.errorhandler(403)
+def handle_forbidden(_error):
+    return (
+        render_template(
+            "error.html",
+            status_code=403,
+            error_title="This page is reserved",
+            error_message="You don't have permission to view this page with your current account.",
+        ),
+        403,
+    )
+
+
+@app.errorhandler(404)
+def handle_not_found(_error):
+    return (
+        render_template(
+            "error.html",
+            status_code=404,
+            error_title="Looks like this page wandered off",
+            error_message="We couldn't find the page you were looking for. It may have moved or the address may be incorrect.",
+        ),
+        404,
+    )
+
+
 def format_datetime(value):
     if not value:
         return "Date not available"
@@ -582,7 +608,7 @@ def listing_detail(listing_id):
         (listing_id,),
     ).fetchone()
     if listing is None:
-        return "Harvest listing not found.", 404
+        abort(404)
 
     inquiry_errors = []
     inquiry_data = {}
@@ -669,7 +695,7 @@ def confirm_inquiry(inquiry_id):
     ).fetchone()
     if inquiry is None:
         db.rollback()
-        return "Inquiry not found.", 404
+        abort(404)
     if inquiry["status"] != "Pending":
         db.rollback()
         flash("Only pending requests can be confirmed.", "warning")
@@ -763,7 +789,7 @@ def undo_inquiry_confirmation(inquiry_id):
     ).fetchone()
     if inquiry is None:
         db.rollback()
-        return "Inquiry not found.", 404
+        abort(404)
     if inquiry["status"] != "Confirmed":
         db.rollback()
         flash("Confirmation can only be undone before pickup is arranged.", "warning")
@@ -820,7 +846,7 @@ def arrange_inquiry_pickup(inquiry_id):
     ).fetchone()
     if inquiry is None:
         db.rollback()
-        return "Inquiry not found.", 404
+        abort(404)
     if inquiry["status"] != "Confirmed":
         db.rollback()
         flash("Only confirmed requests can move to pickup.", "warning")
@@ -862,7 +888,7 @@ def complete_inquiry(inquiry_id):
     ).fetchone()
     if inquiry is None:
         db.rollback()
-        return "Inquiry not found.", 404
+        abort(404)
     if inquiry["status"] != "Pickup arranged":
         db.rollback()
         flash(
@@ -904,7 +930,7 @@ def edit_listing(listing_id):
         (listing_id, current_user()["id"]),
     ).fetchone()
     if listing is None:
-        return "Harvest listing not found.", 404
+        abort(404)
 
     errors = []
     form_data = dict(listing)
@@ -1002,7 +1028,7 @@ def delete_listing(listing_id):
         (listing_id, current_user()["id"]),
     ).fetchone()
     if listing is None:
-        return "Harvest listing not found.", 404
+        abort(404)
 
     db.execute("DELETE FROM inquiries WHERE listing_id = %s", (listing_id,))
     db.execute("DELETE FROM listings WHERE id = %s", (listing_id,))

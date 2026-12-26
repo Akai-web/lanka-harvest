@@ -29,8 +29,7 @@
   <a href="#about-the-code">Code</a> •
   <a href="#tech-stack">Tech Stack</a> •
   <a href="#project-structure">Structure</a> •
-  <a href="#setup--installation">Setup</a> •
-  <a href="#ai-disclosure">AI Disclosure</a>
+  <a href="#setup--installation">Setup</a>
 </p>
 
 <img src="https://capsule-render.vercel.app/api?type=rect&color=0:16a34a,50:22c55e,100:14532d&height=3&section=header" width="100%" />
@@ -345,25 +344,6 @@ TLS certificate and hostname verification are enabled by default. New listing ph
 - Account recovery and email verification are not implemented yet.
 
 ---
-
-## AI Disclosure
-
-This project has received AI-assisted development from the **Copilot agent**. AI assistance was used to make and document the following changes:
-
-| File(s) | AI-assisted changes | Why |
-| :--- | :--- | :--- |
-| `docs/README.md` | Project presentation, role features, database/migration setup, security notes, and this disclosure. | Document expected use and deployment behavior. |
-| `app.py`, `templates/`, `static/css/style.css` | Persistent image uploads, `/farmer/post` alias, phone visibility rules, readable dates, and dashboard summaries/empty states. | Keep listing photos available across Vercel invocations and improve privacy and usability. |
-| `database/migrate_accounts.py` | Account table and nullable owner-reference schema changes. | Prepare MySQL for authenticated accounts while preserving old records for explicit mapping. |
-| `database/migrate_listing_images.py` | Adds the nullable MySQL image BLOB column. | Make newly uploaded photos persistent across serverless invocations. |
-| `database/migrate_inquiry_workflow.py` | Adds a reservation marker for inquiry stock. | Support safe confirmation undo without restoring inventory from older, unreserved confirmations. |
-| `app.py`, inquiry dashboard/detail templates | Atomic stock reservation, confirmation undo, pickup arrangement, and buyer completion actions. | Prevent over-confirming limited harvest stock and give both sides clear follow-up steps. |
-| `database/assign_legacy_owners.py`, `database/legacy_ownership.example.csv` | Validated mapping of old listing and inquiry IDs to registered users. | Avoid guessing owners or exposing unmapped private requests. |
-| `database/database.py` | Base-table initializer no longer seeds implicitly. | Keep schema setup from silently populating tables before a guarded data migration. |
-| `docs/.env.example`, `.gitignore` | Configuration placeholders and ignores for local secrets/mapping data. | Keep credentials and owner mappings out of Git. |
-| `tests/test_role_access.py` | Mocked authentication, ownership, privacy, image storage/serving, inquiry transitions, stock reservation/undo, dashboards, and schema migrations. | Verify these behaviors without connecting to Railway. |
-
-AI-generated or AI-assisted changes should be reviewed and tested by the project maintainer before production use. No real credentials should be added to this disclosure or committed to the repository.
 
 ---
 

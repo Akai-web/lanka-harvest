@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}{{ status_code }} | LankaHarvest{% endblock %}
+
+{% block content %}
+  <section class="error-page" aria-labelledby="error-title">
+    <div class="error-art" aria-hidden="true">
+      <span class="error-sun"></span>
+      <span class="error-leaf error-leaf-one"></span>
+      <span class="error-leaf error-leaf-two"></span>
+      <div class="error-crate">
+        <span class="error-fruit error-fruit-one"></span>
+        <span class="error-fruit error-fruit-two"></span>
+        <span class="error-fruit error-fruit-three"></span>
+      </div>
+    </div>
+    <p class="error-code">{{ status_code }}</p>
+    <h1 id="error-title">{{ error_title }}</h1>
+    <p class="error-message">{{ error_message }}</p>
+    <a class="btn-primary error-home-link" href="{{ url_for('index') }}">Back to the marketplace</a>
+    <p class="error-footnote">Fresh finds are just around the corner.</p>
+  </section>
+{% endblock %}

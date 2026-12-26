@@ -210,6 +210,13 @@ class RoleAccessTests(unittest.TestCase):
         self.set_account("Buyer", 2)
         response = self.client.get("/listing/8/edit")
         self.assertEqual(response.status_code, 403)
+        self.assertIn(b"This page is reserved", response.data)
+
+    def test_unknown_page_uses_branded_not_found_page(self):
+        response = self.client.get("/this-page-does-not-exist")
+        self.assertEqual(response.status_code, 404)
+        self.assertIn(b"Looks like this page wandered off", response.data)
+        self.assertIn(b"Back to the marketplace", response.data)
 
     def test_farmer_cannot_edit_another_farmers_listing(self):
         self.set_account("Farmer", 2)
